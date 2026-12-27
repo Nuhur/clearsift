@@ -37,6 +37,7 @@ Clearsift checks a stock's line of business and its balance sheet against Sharia
 - **Portfolio:** reads your Trading 212 holdings with a read-only key, screens each one and lists what needs a look. Amounts stay hidden until you switch them on.
 - **Command line:** everything above, as `clearsift screen` and `clearsift portfolio`, with exit codes for scripts.
 - Light and dark mode, keyboard search (Ctrl K or /), and it works on a phone.
+- Real company logos, loaded from free public logo services, with the ticker's letters on its sector colour when a logo can't be found.
 
 | Discover | Screener |
 |---|---|
