@@ -62,6 +62,7 @@ Some decisions worth knowing about:
 - **Fail closed.** Missing, stale or odd data means a stock is excluded, never waved through.
 - **Rounding up.** Purification percentages and amounts always round up, using decimals rather than floats, so you never give less than you should. The Python and TypeScript sides use the same method and are tested against the same cases.
 - **Nothing hard-coded.** Every limit, excluded sector and approved fund lives in `config.yaml`.
+- **One answer, not three.** Every page goes by one standard, AAOIFI by default, so nobody has to pick a rulebook they aren't qualified to judge. FTSE and MSCI results are shown as a note on each stock page and in the screener's compare view. Anyone whose scholar follows a different standard changes `methodology` in `config.yaml` once.
 - **Private by default.** Money amounts are hidden unless you switch them on, and the API refuses anything but GET from this machine.
 
 ## Quick start (Windows)

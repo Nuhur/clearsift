@@ -4,8 +4,9 @@ import { type ApiError, type ComparisonOut, type ScreenResult, getScreen } from 
 import { ApiErrorBox } from '../components/ApiView'
 import { Block, HEADLINE, PANEL } from '../components/Block'
 import { RatioBar } from '../components/RatioBar'
-import { StandardSwitch } from '../components/StandardSwitch'
 import { SummaryStrip } from '../components/SummaryStrip'
+import { TickerMark } from '../components/TickerMark'
+import { sectorOf } from '../lib/sectors'
 import { Switch } from '../components/Switch'
 import { TickerTags } from '../components/TickerTags'
 import { isOverLimit, ratioName, valuePercent } from '../lib/ratios'
@@ -144,7 +145,6 @@ export function ScreenerPage() {
           />
           {/* the website has no server to fetch fresh figures with */}
           {!IS_STATIC && <Switch label="Fresh data" checked={fresh} onChange={setFresh} />}
-          <StandardSwitch value={shown} onChange={(standard) => setUrl({ standard })} />
           <button
             type="submit"
             disabled={loading || tags.length === 0}
@@ -292,15 +292,22 @@ function Row({
 }) {
   const { word, reason } = rowResult(result, standard)
   const name = result.kind === 'comparison' ? result.details.name : null
-  const to = `/stock/${encodeURIComponent(result.ticker)}?standard=${standard}`
+  const to = `/stock/${encodeURIComponent(result.ticker)}`
   return (
     <li>
       <Link to={to} className={`${ROW_GRID} px-5 py-5 hover:bg-paper`}>
-        <div className="min-w-0">
-          <p className="font-extrabold break-words text-ink">{result.ticker}</p>
-          {name !== null && name !== result.ticker && (
-            <p className="truncate text-sm text-muted">{name}</p>
-          )}
+        <div className="flex min-w-0 items-center gap-3">
+          <TickerMark
+            ticker={result.ticker}
+            sector={result.kind === 'comparison' ? sectorOf(result.details) : 'Other'}
+            size="sm"
+          />
+          <div className="min-w-0">
+            <p className="font-extrabold break-words text-ink">{result.ticker}</p>
+            {name !== null && name !== result.ticker && (
+              <p className="truncate text-sm text-muted">{name}</p>
+            )}
+          </div>
         </div>
         <div className="order-last col-span-2 min-w-0 self-center sm:order-none sm:col-span-1">
           {result.kind === 'comparison' && (

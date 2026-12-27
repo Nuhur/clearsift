@@ -120,6 +120,27 @@
   }
 }
 
+/* each sector keeps its own colour, set by a --h hue on the element, softer in dark mode */
+.sector-tint {
+  background-color: hsl(var(--h) 62% 93%);
+  color: hsl(var(--h) 55% 30%);
+}
+
+.sector-tint-strong {
+  background-color: hsl(var(--h) 50% 42%);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .sector-tint {
+  background-color: hsl(var(--h) 28% 21%);
+  color: hsl(var(--h) 70% 80%);
+}
+
+[data-theme='dark'] .sector-tint-strong {
+  background-color: hsl(var(--h) 45% 55%);
+  color: hsl(var(--h) 40% 12%);
+}
+
 @keyframes page-in {
   from {
     opacity: 0;

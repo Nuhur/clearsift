@@ -2,6 +2,7 @@ import type { ComparisonOut, HoldingOut } from '../api'
 import type { StatusWord } from '../status'
 import { purificationPercent } from './purification'
 import { rowResult } from './screener'
+import { sectorOf } from './sectors'
 import { parseStandard } from './standards'
 
 export interface HoldingView {
@@ -9,6 +10,7 @@ export interface HoldingView {
   ticker: string
   name: string
   kind: 'Stock' | 'Fund' | 'Not matched'
+  sector: string
   word: StatusWord
   reason: string
   // null when the Trading 212 ticker couldn't be matched, so there's no page to open
@@ -32,6 +34,7 @@ export function holdingView(holding: HoldingOut): HoldingView {
       ticker,
       name: 'Not screened',
       kind: 'Not matched',
+      sector: 'Other',
       word: "Couldn't be read",
       reason: "Couldn't match this Trading 212 ticker to a Yahoo one, so check it by hand",
       to: null,
@@ -44,6 +47,7 @@ export function holdingView(holding: HoldingOut): HoldingView {
     ticker,
     name: verdict.details.name,
     kind: verdict.details.is_fund ? 'Fund' : 'Stock',
+    sector: sectorOf(verdict.details),
     word: WORDS[word],
     reason,
     to: `/stock/${encodeURIComponent(ticker)}`,

@@ -5,6 +5,7 @@ import { ApiErrorBox } from '../components/ApiView'
 import { Block, HEADLINE, PANEL, PANEL_TITLE } from '../components/Block'
 import { SummaryStrip } from '../components/SummaryStrip'
 import { Switch } from '../components/Switch'
+import { TickerMark } from '../components/TickerMark'
 import {
   type HoldingView,
   holdingValue,
@@ -233,7 +234,7 @@ function HoldingRow({
   const value = showAmounts ? holdingValue(holding) : null
   const body = (
     <>
-      <Mark word={view.word} />
+      <TickerMark ticker={view.ticker} sector={view.sector} size="sm" />
       <div className="min-w-0">
         <p className="flex items-center gap-2 font-extrabold text-ink">
           {view.ticker}
@@ -259,8 +260,8 @@ function HoldingRow({
   )
   const grid = `grid items-center gap-x-4 gap-y-2 px-5 py-4 sm:px-6 ${
     showAmounts
-      ? 'grid-cols-[2rem_minmax(0,1fr)_auto] sm:grid-cols-[2rem_minmax(0,1fr)_9rem_14rem]'
-      : 'grid-cols-[2rem_minmax(0,1fr)] sm:grid-cols-[2rem_minmax(0,1fr)_16rem]'
+      ? 'grid-cols-[2.25rem_minmax(0,1fr)_auto] sm:grid-cols-[2.25rem_minmax(0,1fr)_9rem_14rem]'
+      : 'grid-cols-[2.25rem_minmax(0,1fr)] sm:grid-cols-[2.25rem_minmax(0,1fr)_16rem]'
   }`
   return (
     <li>

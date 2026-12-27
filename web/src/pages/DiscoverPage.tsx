@@ -5,8 +5,8 @@ import { ApiErrorBox } from '../components/ApiView'
 import { Block, HEADLINE, PANEL } from '../components/Block'
 import { SearchIcon } from '../components/CommandPalette'
 import { RatioBar } from '../components/RatioBar'
-import { StandardSwitch } from '../components/StandardSwitch'
 import { SummaryStrip } from '../components/SummaryStrip'
+import { SectorBadge, TickerMark } from '../components/TickerMark'
 import { Switch } from '../components/Switch'
 import {
   type DiscoverRow,
@@ -136,7 +136,6 @@ export function DiscoverPage() {
               : 'Only the ones that get through are listed. Search any ticker to see why the rest don’t.'}
           </p>
         </div>
-        <StandardSwitch value={asked ?? viewing} onChange={(s) => set({ standard: s })} />
       </div>
 
       <TickerSearch rows={rows} />
@@ -166,6 +165,7 @@ export function DiscoverPage() {
                   active={sector === group.sector}
                   onClick={() => set({ sector: group.sector, industry: null })}
                 >
+                  <SectorBadge sector={group.sector} size="sm" />
                   {group.sector} <Count>{group.rows.length}</Count>
                 </Chip>
               ))}
@@ -202,7 +202,6 @@ export function DiscoverPage() {
             key={group.sector}
             sector={group.sector}
             rows={group.rows}
-            standard={viewing}
             // with one sector picked there's room for more before asking
             pageSize={sector === null ? 9 : 36}
           />
@@ -304,9 +303,12 @@ function TickerSearch({ rows }: { rows: DiscoverRow[] }) {
                 index === active ? 'bg-track' : ''
               }`}
             >
-              <span className="min-w-0">
-                <span className="font-extrabold text-ink">{row.ticker}</span>{' '}
-                <span className="text-muted">{row.name}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <TickerMark ticker={row.ticker} sector={row.sector} size="sm" />
+                <span className="min-w-0 truncate">
+                  <span className="font-extrabold text-ink">{row.ticker}</span>{' '}
+                  <span className="text-muted">{row.name}</span>
+                </span>
               </span>
               <span className={`shrink-0 text-sm font-bold ${WORD_STYLES[row.word]}`}>
                 {row.word}
@@ -343,12 +345,10 @@ function Progress({ data }: { data: DiscoverOut | null }) {
 function SectorSection({
   sector,
   rows,
-  standard,
   pageSize,
 }: {
   sector: string
   rows: DiscoverRow[]
-  standard: StandardName
   pageSize: number
 }) {
   const [shown, setShown] = useState(pageSize)
@@ -358,14 +358,15 @@ function SectorSection({
     <section aria-labelledby={`sector-${sector}`}>
       <h2
         id={`sector-${sector}`}
-        className="mb-4 flex items-baseline gap-3 text-2xl font-extrabold tracking-[-0.02em]"
+        className="mb-4 flex items-center gap-3 text-2xl font-extrabold tracking-[-0.02em]"
       >
+        <SectorBadge sector={sector} />
         {sector}
         <span className="text-base font-bold text-muted">{rows.length}</span>
       </h2>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((row) => (
-          <StockCard key={row.ticker} row={row} standard={standard} />
+          <StockCard key={row.ticker} row={row} />
         ))}
       </ul>
       {left > 0 && (
@@ -381,8 +382,8 @@ function SectorSection({
   )
 }
 
-function StockCard({ row, standard }: { row: DiscoverRow; standard: StandardName }) {
-  const to = `/stock/${encodeURIComponent(row.ticker)}?standard=${standard}`
+function StockCard({ row }: { row: DiscoverRow }) {
+  const to = `/stock/${encodeURIComponent(row.ticker)}`
   return (
     <li>
       <Link
@@ -390,9 +391,12 @@ function StockCard({ row, standard }: { row: DiscoverRow; standard: StandardName
         className={`${PANEL} flex h-full flex-col gap-4 p-5 hover:-translate-y-px hover:border-line3 motion-safe:transition-transform`}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-lg leading-tight font-extrabold text-ink">{row.ticker}</p>
-            <p className="truncate text-sm text-muted">{row.name}</p>
+          <div className="flex min-w-0 items-center gap-3">
+            <TickerMark ticker={row.ticker} sector={row.sector} />
+            <div className="min-w-0">
+              <p className="text-lg leading-tight font-extrabold text-ink">{row.ticker}</p>
+              <p className="truncate text-sm text-muted">{row.name}</p>
+            </div>
           </div>
           <span className={`shrink-0 text-sm font-bold ${WORD_STYLES[row.word]}`}>{row.word}</span>
         </div>
@@ -449,7 +453,7 @@ function Chip({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`flex shrink-0 items-center gap-1.5 rounded-full border font-bold whitespace-nowrap ${
+      className={`flex shrink-0 items-center gap-2 rounded-full border font-bold whitespace-nowrap ${
         small ? 'h-9 px-3 text-sm' : 'h-11 px-4'
       } ${
         active

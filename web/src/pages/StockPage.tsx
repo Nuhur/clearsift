@@ -6,22 +6,19 @@ import { Block, HEADLINE, PANEL, PANEL_TITLE } from '../components/Block'
 import { PricePanel } from '../components/PricePanel'
 import { PurificationPanel } from '../components/PurificationPanel'
 import { SievePanel } from '../components/SievePanel'
-import { StandardSwitch } from '../components/StandardSwitch'
+import { TickerMark } from '../components/TickerMark'
+import { sectorOf } from '../lib/sectors'
 import { aboutLine, headline } from '../lib/headline'
 import { rememberTicker } from '../lib/palette'
-import {
-  type StandardName,
-  chosenStandard,
-  otherStandardLines,
-  parseStandard,
-} from '../lib/standards'
+import { chosenStandard, otherStandardLines, parseStandard } from '../lib/standards'
 import { useApi } from '../useApi'
 import { usePageTitle } from '../usePageTitle'
 
 /** One stock's result under the picked standard, with its price, purification and the others. */
 export function StockPage() {
   const ticker = (useParams().ticker ?? '').trim().toUpperCase()
-  const [params, setParams] = useSearchParams()
+  // old links can still ask for a standard, but the page itself doesn't offer the choice
+  const [params] = useSearchParams()
   const [attempt, setAttempt] = useState(0)
   const asked = parseStandard(params.get('standard'))
   const load = useCallback(
@@ -30,25 +27,12 @@ export function StockPage() {
   )
   const state = useApi(`${ticker}|${asked ?? ''}|${attempt}`, load)
   const data = state.state === 'done' ? state.data : null
-  // with nothing in the URL the API picks the standard from config.yaml, so show that one
-  const selected = asked ?? (data === null ? null : parseStandard(data.verdict.methodology))
   usePageTitle(ticker)
 
   useEffect(() => {
     // only stocks that actually loaded are worth offering again in the search box
     if (data !== null && !data.verdict.details.no_data) rememberTicker(data.ticker)
   }, [data])
-
-  const pick = (standard: StandardName) => {
-    // replace, so flicking between standards doesn't fill up the back button
-    setParams(
-      (current) => {
-        current.set('standard', standard)
-        return current
-      },
-      { replace: true },
-    )
-  }
 
   return (
     <>
@@ -70,27 +54,16 @@ export function StockPage() {
         </svg>
         Screener
       </Link>
-      {state.state === 'loading' && <Loading ticker={ticker} selected={selected} onPick={pick} />}
+      {state.state === 'loading' && <Loading ticker={ticker} />}
       {state.state === 'error' && (
-        <Failed
-          ticker={ticker}
-          error={state.error}
-          selected={selected}
-          onPick={pick}
-          onRetry={() => setAttempt((n) => n + 1)}
-        />
+        <Failed ticker={ticker} error={state.error} onRetry={() => setAttempt((n) => n + 1)} />
       )}
-      {data !== null && <Result data={data} selected={selected} onPick={pick} />}
+      {data !== null && <Result data={data} />}
     </>
   )
 }
 
-interface SwitchProps {
-  selected: StandardName | null
-  onPick: (standard: StandardName) => void
-}
-
-function Result({ data, selected, onPick }: { data: StockDetailOut } & SwitchProps) {
+function Result({ data }: { data: StockDetailOut }) {
   const { verdict } = data
   const standard = chosenStandard(verdict)
   if (standard === null) {
@@ -99,19 +72,20 @@ function Result({ data, selected, onPick }: { data: StockDetailOut } & SwitchPro
       'Clearsift sent back a result without the chosen standard',
       'Check the terminal running clearsift serve.',
     )
-    return <Failed ticker={data.ticker} error={error} selected={selected} onPick={onPick} />
+    return <Failed ticker={data.ticker} error={error} />
   }
   const others = otherStandardLines(verdict)
   return (
     <>
-      <Top selected={selected} onPick={onPick}>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="rounded-md bg-ink px-2 py-0.5 text-sm font-extrabold tracking-wide text-paper">
-            {data.ticker}
-          </span>
-          {verdict.details.name !== data.ticker && (
-            <span className="text-muted">{aboutLine(verdict.details)}</span>
-          )}
+      <Top>
+        <div className="flex items-center gap-4">
+          <TickerMark ticker={data.ticker} sector={sectorOf(verdict.details)} size="lg" />
+          <div className="min-w-0">
+            <p className="text-lg font-extrabold text-ink">{data.ticker}</p>
+            {verdict.details.name !== data.ticker && (
+              <p className="text-muted">{aboutLine(verdict.details)}</p>
+            )}
+          </div>
         </div>
         <h1 className={`mt-3 ${HEADLINE}`}>{headline(data.ticker, verdict, standard)}</h1>
       </Top>
@@ -130,8 +104,12 @@ function Result({ data, selected, onPick }: { data: StockDetailOut } & SwitchPro
             {others.length > 0 && (
               <section className={`${PANEL} p-5 sm:p-6`} aria-labelledby="others">
                 <h2 id="others" className={PANEL_TITLE}>
-                  Under the other standards
+                  Other standards
                 </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Clearsift goes by {standard.methodology}, set in config.yaml. Some scholars and
+                  Islamic funds use these instead.
+                </p>
                 <ul className="mt-3 space-y-3">
                   {others.map((line) => (
                     <li key={line}>{line}</li>
@@ -146,10 +124,10 @@ function Result({ data, selected, onPick }: { data: StockDetailOut } & SwitchPro
   )
 }
 
-function Loading({ ticker, selected, onPick }: { ticker: string } & SwitchProps) {
+function Loading({ ticker }: { ticker: string }) {
   return (
     <>
-      <Top selected={selected} onPick={onPick}>
+      <Top>
         <p role="status" className="sr-only">
           Loading {ticker}
         </p>
@@ -188,13 +166,15 @@ function Loading({ ticker, selected, onPick }: { ticker: string } & SwitchProps)
 function Failed({
   ticker,
   error,
-  selected,
-  onPick,
   onRetry,
-}: { ticker: string; error: ApiError; onRetry?: () => void } & SwitchProps) {
+}: {
+  ticker: string
+  error: ApiError
+  onRetry?: () => void
+}) {
   return (
     <>
-      <Top selected={selected} onPick={onPick}>
+      <Top>
         <h1 className={HEADLINE}>{ticker}</h1>
       </Top>
       <div className="mt-10">
@@ -208,13 +188,8 @@ function Failed({
   )
 }
 
-function Top({ selected, onPick, children }: SwitchProps & { children: ReactNode }) {
-  return (
-    <div className="mt-4 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0">{children}</div>
-      <StandardSwitch value={selected} onChange={onPick} />
-    </div>
-  )
+function Top({ children }: { children: ReactNode }) {
+  return <div className="mt-4 min-w-0">{children}</div>
 }
 
 function Columns({ children }: { children: ReactNode }) {
