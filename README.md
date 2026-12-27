@@ -1,23 +1,95 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="Clearsift: a halal stock screener that only lets through what it can show is compliant" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://nuhur.github.io/clearsift/"><strong>Live demo</strong></a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#quick-start-windows">Run it yourself</a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#how-screening-works">How screening works</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Nuhur/clearsift/actions/workflows/ci.yml"><img src="https://github.com/Nuhur/clearsift/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Nuhur/clearsift/actions/workflows/pages.yml"><img src="https://github.com/Nuhur/clearsift/actions/workflows/pages.yml/badge.svg" alt="Website"></a>
+  <img src="https://img.shields.io/badge/python-3.12+-3776AB?logo=python&logoColor=white" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2747A6" alt="MIT licence"></a>
+</p>
+
 # Clearsift
 
-A halal stock screener that only lets through what it can show is compliant.
+Clearsift checks a stock's line of business and its balance sheet against Sharia screening rules (AAOIFI, FTSE or MSCI), using free data from Yahoo Finance. It tells you whether the stock passes, why, and how much of its dividends to give to charity. It can also read your Trading 212 account and screen everything you hold. If the data is missing or out of date, the stock doesn't get in.
 
-Clearsift checks a stock's line of business and its balance sheet against Sharia screening rules, using free data from Yahoo Finance. It tells you whether the stock passes, why, and how much of its dividends to give to charity. If the data is missing or out of date, the stock doesn't get in.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/stock-dark.png">
+  <img src="docs/screenshots/stock-light.png" alt="The stock page for Apple, showing each screening rule as a gate with the limit drawn as a wall">
+</picture>
 
-> **Work in progress.** The screening engine and Trading 212 portfolio check work. The dashboard, ratings and backtesting are still to come.
+## What it does
+
+- **Discover:** popular stocks and Sharia-certified funds, grouped by sector and industry, showing only the ones that get through. Any other ticker can still be searched to see why it doesn't.
+- **Stock page:** a plain-English verdict, each rule drawn as a gate with its limit as a wall, a price chart, the purification figure, and how it does under the other two standards.
+- **Screener:** up to 20 tickers side by side, with a bar for every ratio. Sort them, compare all three standards at once, and share the link.
+- **Portfolio:** reads your Trading 212 holdings with a read-only key, screens each one and lists what needs a look. Amounts stay hidden until you switch them on.
+- **Command line:** everything above, as `clearsift screen` and `clearsift portfolio`, with exit codes for scripts.
+- Light and dark mode, keyboard search (Ctrl K or /), and it works on a phone.
+
+| Discover | Screener |
+|---|---|
+| ![Discover page](docs/screenshots/discover.png) | ![Screener page](docs/screenshots/screener.png) |
+| **Portfolio (dark mode)** | **Stock page on a phone** |
+| ![Portfolio page](docs/screenshots/portfolio.png) | ![Stock page on a phone](docs/screenshots/stock-phone.png) |
+
+The screenshots use made-up figures from the demo server, not real data or a real account.
+
+## How it's built
+
+| Part | What it uses | Notes |
+|---|---|---|
+| Screening engine | Python 3.12, yfinance, SQLite | Fail-closed rules, limits read from `config.yaml`, exact decimal maths for purification |
+| API | FastAPI, Pydantic | GET only, bound to 127.0.0.1, also serves the built web app |
+| Web app | React 19, TypeScript, Tailwind CSS 4, Vite | Design tokens for light and dark, TradingView Lightweight Charts |
+| Trading 212 | httpx | Read-only key, no code that can place orders |
+| Quality | pytest, Vitest, ruff, mypy, ESLint | About 900 tests, all run in GitHub Actions on every push |
+| Live demo | GitHub Actions, GitHub Pages | Screens the Discover list every morning and publishes it as a static site |
+
+Some decisions worth knowing about:
+
+- **Fail closed.** Missing, stale or odd data means a stock is excluded, never waved through.
+- **Rounding up.** Purification percentages and amounts always round up, using decimals rather than floats, so you never give less than you should. The Python and TypeScript sides use the same method and are tested against the same cases.
+- **Nothing hard-coded.** Every limit, excluded sector and approved fund lives in `config.yaml`.
+- **Private by default.** Money amounts are hidden unless you switch them on, and the API refuses anything but GET from this machine.
 
 ## Quick start (Windows)
 
-You need Python 3.12 or newer.
+You need Python 3.12 or newer and Node.js 20.19 or newer.
 
 ```
 python -m venv .venv
 .venv\Scripts\activate
-pip install -e ".[dev]"
-clearsift screen AAPL
+pip install -e ".[api]"
+cd web
+npm install
+npm run build
+cd ..
+clearsift serve --open
 ```
 
-To screen your Trading 212 holdings, copy `.env.example` to `.env` and add your own API key (see [Trading 212](#trading-212)). Never commit `.env`.
+That opens the app at http://127.0.0.1:8000. It only listens on your own machine. After the first build, `clearsift serve --open` is all you need.
+
+To see your Trading 212 holdings, copy `.env.example` to `.env` and add your own read-only API key (see [Trading 212](#trading-212)). Never commit `.env`. Everything else works without a key.
+
+Want to look around without any setup or internet? `python scripts/demo_server.py` runs the whole app on made-up data.
+
+## Command line
+
+```
+clearsift screen AAPL
+```
 
 You can screen several stocks at once, e.g. `clearsift screen AAPL MSFT XOM`.
 
@@ -27,13 +99,12 @@ The exit code is 0 if every stock passes, 1 if any fails and 2 if `config.yaml` 
 
 ## Example
 
-Example output from October 2026.
+Example output from late 2026.
 
 ```
 > clearsift screen AAPL MSFT XOM
-AAPL: PASS (doubtful)
+AAPL: PASS (compliant)
   Technology / Consumer Electronics
-  check by hand: interest income isn't in the latest report
   purify 0.98% of dividends (based on 2023)
   - industry 'Consumer Electronics' isn't excluded or marked for review
   - debt is 1.67% of market cap, AAOIFI limit is 30%
@@ -58,7 +129,7 @@ XOM: PASS (doubtful)
   - interest income not disclosed in recent reports, check by hand
 ```
 
-This was run in standard mode, which is why the two doubtful stocks still pass.
+This was run in standard mode, which is why the doubtful stock still passes. Apple's interest income comes from its 2023 report because newer ones leave it out. It's under the limit, so it passes, and the output says which year it's from.
 
 ## Comparing standards
 
@@ -98,7 +169,7 @@ MSFT
 clearsift portfolio
 ```
 
-This reads your open Trading 212 positions, read-only. It converts each Trading 212 ticker to a Yahoo one, screens it, then lists anything you should review. It only shows tickers and quantities, never prices or money values.
+This reads your open Trading 212 positions, read-only. It converts each Trading 212 ticker to a Yahoo one, screens it, then lists anything you should review. The command line only shows tickers and quantities, never prices or money values.
 
 `--compare` and `--refresh` work the same as with `screen`. The exit code is 0 if every holding passes, 1 if any fails or couldn't be checked, and 2 if `config.yaml` or Trading 212 has a problem.
 
@@ -204,13 +275,13 @@ Every stock comes out as compliant, doubtful or excluded.
 - **Standard mode** (the default): doubtful stocks pass, with a "check by hand" warning.
 - **Strict mode:** only compliant stocks pass.
 
-A stock is doubtful when its industry needs a manual check, or when its interest income only comes from an older report.
+A stock is doubtful when its industry needs a manual check, or when it doesn't disclose interest income at all.
 
 ### Fail closed
 
 Missing, stale or unclear data means the stock is excluded, in both modes. Financial data counts as stale after 120 days and market cap after 1 day. A negative number where one can't be negative is treated as bad data.
 
-Some companies stop reporting interest income. Clearsift then uses the newest report that has it, as long as it's no more than 3 years older than the latest report (`max_interest_income_age_years` in `config.yaml`). A stock screened on an older figure is doubtful rather than compliant. If there's nothing that recent, interest income counts as not disclosed.
+Some companies stop reporting interest income. Clearsift then uses the newest report that has it, as long as it's no more than 3 years older than the latest report (`max_interest_income_age_years` in `config.yaml`). An older figure under the limit passes, and the page says which year it's from. Set `trust_older_interest_income: false` to make those stocks doubtful instead. If there's nothing that recent, interest income counts as not disclosed.
 
 ## Purification
 
@@ -227,46 +298,73 @@ Percentages and amounts always round up, so you never give less than you should.
 - **Undisclosed interest income:** some companies don't report it. Those stocks are doubtful and need checking by hand.
 - **Not advice:** Clearsift is not financial advice or a religious ruling. Check important decisions with a qualified scholar or adviser.
 
-## Running the web app
+## Discover list
 
-The web app is still being built. For now it has placeholder pages that show the API working. You need Node.js 22.12 or newer (or 20.19+) as well as Python.
+The Discover page screens the stocks and funds in `universe.yaml`, about 120 of them. Edit it to add or remove any. The first visit each day fetches fresh figures, which takes a minute or two, and the page fills in as it goes. After that it's instant.
 
-Install the API extras once:
+## Development
 
-```
-pip install -e ".[api]"
-```
-
-In one terminal, start the API. It only listens on this machine:
+Run the API and the front end separately, so the page reloads as you edit:
 
 ```
 clearsift serve
 ```
 
-In another terminal, start the front end:
-
 ```
 cd web
-npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. The front end passes every `/api` request on to `clearsift serve`, so keep both running.
+Then open http://localhost:5173. Vite passes every `/api` request on to `clearsift serve`.
 
-The web app only reads data, it can't place or change anything. Holdings are shown without prices or quantities.
+The web app only reads data, it can't place or change anything.
 
-## Running the tests
+### Tests
 
 ```
 pytest
 ruff check .
+mypy
+cd web
+npm run lint
+npm run typecheck
+npm test
+```
+
+GitHub Actions runs all of these on every push.
+
+### The live demo
+
+`.github/workflows/pages.yml` publishes the demo to GitHub Pages on every push to main and every morning. It screens the Discover list with `scripts/build_static.py`, saves the results as JSON, and builds the web app with `npm run build:site`, which reads those files instead of calling a server. The portfolio page shows the made-up account from the demo server, never a real one. If Yahoo Finance blocks the build, it falls back to made-up figures and the banner says so.
+
+### Screenshots
+
+`npm run screenshots` in `web/` rebuilds the app, starts the demo server and saves fresh screenshots to `docs/screenshots/`. Run `npx playwright install chromium` once first.
+
+### Project structure
+
+```
+src/clearsift/
+  api/          FastAPI app, GET only, serves the built web app too
+  data/         Yahoo Finance fetching and the SQLite caches
+  screening/    business activity, ratio checks, purification
+  t212/         read-only Trading 212 client and ticker conversion
+  cli.py        clearsift screen, portfolio and serve
+  discover.py   background screening for the Discover page
+web/src/
+  pages/        Discover, Portfolio, Screener, Stock
+  components/   the sieve, ratio bars, price chart, command palette
+  lib/          wording and maths, all with tests
+scripts/demo_server.py   the app on made-up data
+config.yaml     standards, limits and excluded sectors
+universe.yaml   the Discover list
 ```
 
 ## Roadmap
 
-- **Dashboard:** holdings, profit and loss, and sector allocation.
 - **Ratings:** Buy, Hold or Sell for compliant stocks, with reasons.
 - **Backtesting:** test whether the ratings beat a halal benchmark.
+- **Alerts:** a message when something you hold stops passing.
 
 ## Licence
 

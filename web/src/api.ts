@@ -1,3 +1,5 @@
+import { IS_STATIC, staticDiscover, staticPortfolio, staticScreen, staticStock } from './demo'
+
 // Types match src/clearsift/api/schemas.py. If you change one, change the other.
 
 export type Status = 'compliant' | 'doubtful' | 'excluded'
@@ -103,6 +105,14 @@ export interface ScreenOut {
   results: ScreenResult[]
 }
 
+export interface DiscoverOut {
+  // running while the list is still being screened, so the page can show progress
+  state: 'running' | 'done'
+  done: number
+  total: number
+  results: ScreenResult[]
+}
+
 export interface PricePointOut {
   // YYYY-MM-DD
   date: string
@@ -188,6 +198,7 @@ export function getScreen(
   options: ScreenOptions = {},
   signal?: AbortSignal,
 ): Promise<ScreenOut> {
+  if (IS_STATIC) return staticScreen(tickers, options.standard, signal)
   return get(
     '/api/screen',
     {
@@ -212,6 +223,7 @@ export function getStock(
   options: StockOptions = {},
   signal?: AbortSignal,
 ): Promise<StockDetailOut> {
+  if (IS_STATIC) return staticStock(ticker, options.standard, signal)
   return get(
     `/api/stocks/${encodeURIComponent(ticker)}`,
     { refresh: options.refresh, standard: options.standard },
@@ -219,11 +231,18 @@ export function getStock(
   )
 }
 
+/** Get the popular stocks and funds screened so far, starting a fresh screen if needed. */
+export function getDiscover(standard?: string, signal?: AbortSignal): Promise<DiscoverOut> {
+  if (IS_STATIC) return staticDiscover(standard, signal)
+  return get('/api/discover', { standard }, signal)
+}
+
 /** Screen the open Trading 212 positions. */
 export function getPortfolio(
   options: PortfolioOptions = {},
   signal?: AbortSignal,
 ): Promise<PortfolioOut> {
+  if (IS_STATIC) return staticPortfolio(options.showValues ?? false, signal)
   return get(
     '/api/portfolio',
     { compare: options.compare, refresh: options.refresh, show_values: options.showValues },

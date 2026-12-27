@@ -37,11 +37,19 @@ def test_every_route_is_get_only(app: Any) -> None:
 def test_every_api_route_lives_under_api(app: Any) -> None:
     paths = {route.path for route in app.routes if isinstance(route, APIRoute)}
 
-    assert paths == {"/api/health", "/api/screen", "/api/stocks/{ticker}", "/api/portfolio"}
+    assert paths == {
+        "/api/health",
+        "/api/screen",
+        "/api/stocks/{ticker}",
+        "/api/portfolio",
+        "/api/discover",
+    }
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
-@pytest.mark.parametrize("path", ["/api/screen", "/api/portfolio", "/api/stocks/MSFT"])
+@pytest.mark.parametrize(
+    "path", ["/api/screen", "/api/portfolio", "/api/stocks/MSFT", "/api/discover"]
+)
 def test_writes_are_refused(app: Any, method: str, path: str) -> None:
     response = TestClient(app).request(method, path)
 

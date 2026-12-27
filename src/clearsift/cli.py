@@ -6,6 +6,7 @@ from collections.abc import Callable
 from decimal import ROUND_CEILING, Decimal
 from functools import partial
 
+from clearsift import __version__
 from clearsift.config import ConfigError, ScreeningConfig, load_config
 from clearsift.data.cache import get_financials
 from clearsift.data.models import CompanyFinancials
@@ -32,6 +33,7 @@ def main(
 ) -> int:
     """Run the clearsift command line and return the exit code."""
     parser = argparse.ArgumentParser(prog="clearsift", description="Halal stock screener.")
+    parser.add_argument("--version", action="version", version=f"clearsift {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     screen = commands.add_parser("screen", help="screen one or more stocks")
     screen.add_argument("tickers", nargs="+", metavar="TICKER")
@@ -44,8 +46,9 @@ def main(
         command.add_argument(
             "--refresh", action="store_true", help="ignore the cache and fetch fresh data"
         )
-    serve = commands.add_parser("serve", help="start the web API on http://127.0.0.1:8000")
+    serve = commands.add_parser("serve", help="start the web app on http://127.0.0.1:8000")
     serve.add_argument("--config", default="config.yaml", help="path to config.yaml")
+    serve.add_argument("--open", action="store_true", help="open the app in your browser")
     args = parser.parse_args(argv)
 
     # serve has no --refresh, the web app asks for it per request instead
@@ -65,7 +68,7 @@ def main(
         return 2
 
     if args.command == "serve":
-        return _run_serve(args.config, get, make_client)
+        return _run_serve(args.config, get, make_client, args.open)
     if args.command == "portfolio":
         return _run_portfolio(config.screening, args.compare, get, make_client)
     return _run_screen(args.tickers, config.screening, args.compare, get)
@@ -75,6 +78,7 @@ def _run_serve(
     config_path: str,
     get: Callable[..., CompanyFinancials],
     make_client: Callable[[], PositionSource],
+    open_browser: bool = False,
 ) -> int:
     # the API is an optional install, so the rest of the CLI has to work without it
     try:
@@ -82,7 +86,7 @@ def _run_serve(
     except ImportError:
         print('error: the web API isn\'t installed, run: pip install -e ".[api]"', file=sys.stderr)
         return 2
-    serve(config_path, get=get, make_client=make_client)
+    serve(config_path, get=get, make_client=make_client, open_browser=open_browser)
     return 0
 
 

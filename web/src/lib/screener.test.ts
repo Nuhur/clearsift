@@ -15,7 +15,9 @@ import {
   screenHeadline,
   screenerLink,
   screenerSearch,
+  rowStatus,
   shortWord,
+  sortResults,
 } from './screener'
 
 const FAILING = verdict(
@@ -285,5 +287,39 @@ describe('screenerLink', () => {
   it('starts fresh from any other page', () => {
     expect(screenerLink('/stock/AAPL', '?standard=ftse')).toBe('/screener')
     expect(screenerLink('/', '')).toBe('/screener')
+  })
+})
+
+describe('sortResults', () => {
+  const rows: ScreenResult[] = [ERROR, FAILING, verdict({ ticker: 'AAPL' })]
+
+  it('keeps the typed order by default', () => {
+    expect(sortResults(rows, 'Added', 'aaoifi')).toBe(rows)
+  })
+
+  it('sorts by ticker without touching the original', () => {
+    expect(sortResults(rows, 'Ticker', 'aaoifi').map((r) => r.ticker)).toEqual([
+      'AAPL',
+      'BAD',
+      'JPM',
+    ])
+    expect(rows[0]).toBe(ERROR)
+  })
+
+  it('puts passes first and unreadable last', () => {
+    const failing = { ...FAILING, standards: failingEverywhere.standards }
+    const sorted = sortResults([ERROR, failing, verdict({ ticker: 'AAPL' })], 'Result', 'aaoifi')
+    expect(sorted.map((r) => rowResult(r, 'aaoifi').word)).toEqual([
+      'Passes',
+      'Fails',
+      "Couldn't be read",
+    ])
+  })
+})
+
+describe('rowStatus', () => {
+  it('maps row words to status words', () => {
+    expect(rowStatus(verdict(), 'aaoifi')).toBe('Passes')
+    expect(rowStatus(ERROR, 'aaoifi')).toBe("Couldn't be read")
   })
 })

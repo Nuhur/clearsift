@@ -635,7 +635,7 @@ def test_compare_older_interest_income_warning_when_not_trusted(
     assert "passes under 0 of 3 standards" in out
 
 
-# the text helpers the dashboard shares, checked on their own without the indent
+# the text helpers the web API shares, checked on their own without the indent
 
 
 def _verdict(
@@ -760,7 +760,31 @@ def test_serve_starts_the_api(config_path: Path, monkeypatch: pytest.MonkeyPatch
     )
 
     assert code == 0
-    assert calls == [(str(config_path), {"get": _never_get, "make_client": _never_client})]
+    assert calls == [
+        (
+            str(config_path),
+            {"get": _never_get, "make_client": _never_client, "open_browser": False},
+        )
+    ]
+
+
+def test_serve_open_flag(config_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import clearsift.api.app as api_app
+
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(api_app, "serve", lambda path, **kwargs: calls.append(kwargs))
+
+    main(["serve", "--open", "--config", str(config_path)], get=_never_get)
+
+    assert calls[0]["open_browser"] is True
+
+
+def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        main(["--version"])
+
+    assert stop.value.code == 0
+    assert capsys.readouterr().out.strip() == "clearsift 1.0.0"
 
 
 def test_serve_checks_the_config_first(

@@ -228,3 +228,6 @@ __marimo__/
 # Web front end
 web/node_modules/
 web/dist/
+
+# made by scripts/build_static.py for the website
+web/public/demo-data/

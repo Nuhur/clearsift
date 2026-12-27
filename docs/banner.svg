@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="Clearsift: a halal stock screener that only lets through what it can show is compliant">
+  <rect width="1280" height="360" rx="28" fill="#0E2A2F"/>
+  <!-- the sieve: rows getting shorter, with a few dots falling through -->
+  <g stroke-linecap="round" fill="none">
+    <path d="M880 92h300" stroke="#93A9F5" stroke-width="22"/>
+    <path d="M930 172h200" stroke="#93A9F5" stroke-width="22" opacity="0.8"/>
+    <path d="M985 252h90" stroke="#93A9F5" stroke-width="22" opacity="0.6"/>
+  </g>
+  <g fill="#4CC38A">
+    <circle cx="1030" cy="306" r="9"/>
+    <circle cx="1060" cy="326" r="6" opacity="0.7"/>
+  </g>
+  <g fill="#F07A70" opacity="0.85">
+    <circle cx="905" cy="62" r="8"/>
+    <circle cx="1150" cy="58" r="7"/>
+  </g>
+  <g font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+    <text x="80" y="160" fill="#E4ECE8" font-size="88" font-weight="800" letter-spacing="-3">clearsift</text>
+    <text x="84" y="214" fill="#B5C4C0" font-size="28">A halal stock screener that only lets through</text>
+    <text x="84" y="252" fill="#B5C4C0" font-size="28">what it can show is compliant.</text>
+    <text x="84" y="304" fill="#8FA3A0" font-size="20">AAOIFI, FTSE and MSCI standards  /  Trading 212 portfolio check  /  Purification</text>
+  </g>
+</svg>

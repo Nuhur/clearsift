@@ -1,5 +1,6 @@
 import type { ComparisonOut } from '../api'
 import { EXAMPLE_DIVIDEND, purificationFor } from '../lib/purification'
+import { PANEL, PANEL_TITLE } from './Block'
 
 const PLAIN: Record<'fails' | 'fund' | 'unknown', string> = {
   fails: "Purification doesn't apply, because it doesn't pass under this standard.",
@@ -14,23 +15,23 @@ export function PurificationPanel({ verdict }: { verdict: ComparisonOut }) {
   const purification = purificationFor(verdict)
   if (purification.kind !== 'ratio') {
     return (
-      <section className="rounded-lg border border-line bg-surface p-5" aria-labelledby="purify">
-        <h2 id="purify" className="font-extrabold">
+      <section className={`${PANEL} p-5 sm:p-6`} aria-labelledby="purify">
+        <h2 id="purify" className={PANEL_TITLE}>
           Purification
         </h2>
-        <p className="mt-1">{PLAIN[purification.kind]}</p>
+        <p className="mt-2">{PLAIN[purification.kind]}</p>
       </section>
     )
   }
   return (
-    <section className="rounded-lg bg-ink p-5 text-paper sm:p-6" aria-labelledby="purify">
-      <h2 id="purify" className="font-bold text-paper">
+    <section className="rounded-2xl bg-ink p-5 text-paper sm:p-6" aria-labelledby="purify">
+      <h2 id="purify" className="font-bold text-paper/80">
         Give to charity from each dividend
       </h2>
-      <p className="mt-1 text-[56px] leading-none font-extrabold tracking-tight">
+      <p className="mt-2 text-[56px] leading-none font-extrabold tracking-[-0.04em]">
         {purification.percent}
       </p>
-      <p className="mt-3">
+      <p className="mt-4 text-paper/80">
         On a £{EXAMPLE_DIVIDEND} dividend, that's {purification.example}.{' '}
         {purification.year === null
           ? 'Always rounded up.'

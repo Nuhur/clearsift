@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 
 import yaml
 
@@ -116,7 +116,8 @@ def load_config(path: str | Path = "config.yaml") -> Config:
 
     return Config(
         screening=ScreeningConfig(
-            mode=mode,
+            # checked against Mode above, so the cast only tells mypy what we already know
+            mode=cast(Mode, mode),
             fail_closed=True,
             max_data_age_days=max_age,
             market_cap_max_age_days=market_cap_max_age,
@@ -172,7 +173,7 @@ def _methodology(name: Any, value: Any) -> Methodology:
 
     return Methodology(
         name=name,
-        denominator=denominator,
+        denominator=cast(Denominator, denominator),
         max_debt=_ratio(section, "max_debt", path),
         max_cash=_ratio(section, "max_cash", path),
         max_receivables_and_cash=(

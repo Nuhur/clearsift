@@ -1,0 +1,18 @@
+# The stocks and funds the Discover page screens. Yahoo tickers, uppercase.
+# The headings are only here to keep the list tidy. The page groups by the
+# sector and industry Yahoo Finance gives each one, not by these.
+# Add or remove whatever you like. Each one is a yfinance fetch the first time.
+
+technology: [AAPL, MSFT, NVDA, AVGO, ORCL, CRM, ADBE, AMD, CSCO, ACN, IBM, INTU, QCOM, TXN, AMAT, NOW, MU, LRCX, ADI, KLAC, SNPS, CDNS, PANW, ANET, ASML]
+communication: [GOOGL, META, NFLX, TMUS, DIS, VZ, T]
+consumer: [AMZN, TSLA, HD, MCD, NKE, SBUX, LOW, TJX, BKNG, COST, WMT, PG, KO, PEP, PM, MO, BUD]
+healthcare: [LLY, JNJ, UNH, ABBV, MRK, TMO, ABT, ISRG, DHR, AMGN, PFE, VRTX, SYK, MDT, AZN.L, GSK.L]
+industrials: [GE, CAT, HON, UNP, RTX, LMT, DE, UPS, ETN, ADP, BA, WM]
+energy_and_materials: [XOM, CVX, COP, LIN, SHW, APD, FCX, NEM, SHEL.L, BP.L, RIO.L]
+financials_and_property: [JPM, V, MA, BAC, GS, AXP, BRK-B, PLD, AMT, EQIX, HSBA.L, LLOY.L]
+utilities: [NEE, SO, DUK]
+uk: [ULVR.L, REL.L, DGE.L, BATS.L, NG.L, RR.L, ARM]
+
+# Sharia-certified ETFs. Only those also in approved_funds in config.yaml pass
+# outright, the rest show as needing a check by hand.
+funds: [IGDA.L, ISUS.L, ISDE.L, ISWD.L, SPUS, HLAL, UMMA, SPRE, SPSK, SPWO]

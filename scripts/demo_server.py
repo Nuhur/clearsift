@@ -1,0 +1,333 @@
+"""Run Clearsift on made-up data, so it can be shown off without a Trading 212 key or internet."""
+
+from __future__ import annotations
+
+import math
+import random
+import sys
+import tempfile
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+
+from clearsift.api.app import HOST, PORT, WEB_DIR, create_app
+from clearsift.data.models import CompanyFinancials
+from clearsift.data.prices import PricePoint
+from clearsift.t212.models import Position
+
+# every figure here is invented. They're roughly the right size so the pages look real,
+# but none of it should be read as what these companies actually report
+COMPANIES: dict[str, dict[str, Any]] = {
+    "AAPL": {
+        "company_name": "Apple Inc.",
+        "sector": "Technology",
+        "industry": "Consumer Electronics",
+        "market_cap": 3.4e12,
+        "total_debt": 6.46e10,
+        "cash_and_short_term_investments": 3.88e10,
+        "total_revenue": 3.9e11,
+        # newer reports leave interest income out, so this one leans on an older year
+        "interest_income": 3.75e9,
+        "interest_income_revenue": 3.83e11,
+        "interest_income_year": 2023,
+        "total_assets": 3.6e11,
+        "accounts_receivable": 6.6e10,
+        "balance_sheet_debt": 9.8e10,
+        "balance_sheet_cash": 6.5e10,
+    },
+    "MSFT": {
+        "company_name": "Microsoft Corporation",
+        "sector": "Technology",
+        "industry": "Software - Infrastructure",
+        "market_cap": 3.1e12,
+        "total_debt": 1.01e11,
+        "cash_and_short_term_investments": 6.05e10,
+        "total_revenue": 2.8e11,
+        "interest_income": 2.77e9,
+        "interest_income_revenue": 2.8e11,
+        "total_assets": 6.2e11,
+        "accounts_receivable": 6.9e10,
+        "balance_sheet_debt": 1.0e11,
+        "balance_sheet_cash": 7.5e10,
+    },
+    "NVDA": {
+        "company_name": "NVIDIA Corporation",
+        "sector": "Technology",
+        "industry": "Semiconductors",
+        "market_cap": 3.3e12,
+        "total_debt": 1.05e10,
+        "cash_and_short_term_investments": 4.3e10,
+        "total_revenue": 1.3e11,
+        "interest_income": 1.8e9,
+        "interest_income_revenue": 1.3e11,
+        "total_assets": 1.1e11,
+        "accounts_receivable": 2.3e10,
+        "balance_sheet_debt": 1.05e10,
+        "balance_sheet_cash": 4.3e10,
+    },
+    "TSLA": {
+        "company_name": "Tesla, Inc.",
+        "sector": "Consumer Cyclical",
+        "industry": "Auto Manufacturers",
+        "market_cap": 1.0e12,
+        "total_debt": 1.3e10,
+        "cash_and_short_term_investments": 3.6e10,
+        "total_revenue": 9.7e10,
+        "interest_income": 1.6e9,
+        "interest_income_revenue": 9.7e10,
+        "total_assets": 1.2e11,
+        "accounts_receivable": 4.4e9,
+        "balance_sheet_debt": 1.3e10,
+        "balance_sheet_cash": 3.6e10,
+    },
+    "XOM": {
+        "company_name": "Exxon Mobil Corporation",
+        "sector": "Energy",
+        "industry": "Oil & Gas Integrated",
+        "market_cap": 4.8e11,
+        "total_debt": 4.1e10,
+        "cash_and_short_term_investments": 2.3e10,
+        "total_revenue": 3.4e11,
+        "interest_income": 1.4e9,
+        "interest_income_revenue": 3.4e11,
+        "total_assets": 4.5e11,
+        "accounts_receivable": 4.3e10,
+        "balance_sheet_debt": 4.1e10,
+        "balance_sheet_cash": 2.3e10,
+    },
+    "JPM": {
+        "company_name": "JPMorgan Chase & Co.",
+        "sector": "Financial Services",
+        "industry": "Banks - Diversified",
+        "market_cap": 6.9e11,
+        "total_debt": 4.9e11,
+        "cash_and_short_term_investments": 1.4e12,
+        "total_revenue": 1.6e11,
+        "interest_income": 1.9e11,
+        "interest_income_revenue": 1.6e11,
+        "total_assets": 4.0e12,
+        "accounts_receivable": 1.0e11,
+        "balance_sheet_debt": 4.9e11,
+        "balance_sheet_cash": 1.4e12,
+    },
+    "BUD": {
+        "company_name": "Anheuser-Busch InBev SA/NV",
+        "sector": "Consumer Defensive",
+        "industry": "Beverages - Brewers",
+        "market_cap": 1.1e11,
+        "total_debt": 7.9e10,
+        "cash_and_short_term_investments": 1.1e10,
+        "total_revenue": 5.9e10,
+        "interest_income": 6.0e8,
+        "interest_income_revenue": 5.9e10,
+        "total_assets": 2.1e11,
+        "accounts_receivable": 4.5e9,
+        "balance_sheet_debt": 7.9e10,
+        "balance_sheet_cash": 1.1e10,
+    },
+}
+
+# more made-up companies for the Discover page: name, sector, industry, and debt, cash and
+# interest income as shares of market value and revenue
+EXTRA: dict[str, tuple[str, str, str, float, float, float]] = {
+    "AVGO": ("Broadcom Inc.", "Technology", "Semiconductors", 0.062, 0.009, 0.004),
+    "ORCL": ("Oracle Corporation", "Technology", "Software - Infrastructure", 0.21, 0.02, 0.006),
+    "ADBE": ("Adobe Inc.", "Technology", "Software - Application", 0.031, 0.04, 0.012),
+    "AMD": ("Advanced Micro Devices, Inc.", "Technology", "Semiconductors", 0.008, 0.024, 0.007),
+    "ASML": (
+        "ASML Holding N.V.",
+        "Technology",
+        "Semiconductor Equipment & Materials",
+        0.012,
+        0.03,
+        0.003,
+    ),
+    "CRM": ("Salesforce, Inc.", "Technology", "Software - Application", 0.04, 0.05, 0.011),
+    "GOOGL": (
+        "Alphabet Inc.",
+        "Communication Services",
+        "Internet Content & Information",
+        0.011,
+        0.042,
+        0.021,
+    ),
+    "META": (
+        "Meta Platforms, Inc.",
+        "Communication Services",
+        "Internet Content & Information",
+        0.017,
+        0.045,
+        0.014,
+    ),
+    "NFLX": ("Netflix, Inc.", "Communication Services", "Entertainment", 0.044, 0.02, 0.009),
+    "AMZN": ("Amazon.com, Inc.", "Consumer Cyclical", "Internet Retail", 0.025, 0.04, 0.007),
+    "NKE": ("NIKE, Inc.", "Consumer Cyclical", "Footwear & Accessories", 0.09, 0.095, 0.006),
+    "COST": (
+        "Costco Wholesale Corporation",
+        "Consumer Defensive",
+        "Discount Stores",
+        0.014,
+        0.03,
+        0.002,
+    ),
+    "PG": (
+        "The Procter & Gamble Company",
+        "Consumer Defensive",
+        "Household & Personal Products",
+        0.088,
+        0.024,
+        0.002,
+    ),
+    "PM": ("Philip Morris International Inc.", "Consumer Defensive", "Tobacco", 0.2, 0.02, 0.003),
+    "LLY": (
+        "Eli Lilly and Company",
+        "Healthcare",
+        "Drug Manufacturers - General",
+        0.04,
+        0.005,
+        0.002,
+    ),
+    "JNJ": ("Johnson & Johnson", "Healthcare", "Drug Manufacturers - General", 0.09, 0.06, 0.012),
+    "ISRG": (
+        "Intuitive Surgical, Inc.",
+        "Healthcare",
+        "Medical Instruments & Supplies",
+        0.0,
+        0.04,
+        0.03,
+    ),
+    "UNH": ("UnitedHealth Group Incorporated", "Healthcare", "Healthcare Plans", 0.17, 0.08, 0.02),
+    "CAT": (
+        "Caterpillar Inc.",
+        "Industrials",
+        "Farm & Heavy Construction Machinery",
+        0.21,
+        0.04,
+        0.009,
+    ),
+    "LMT": ("Lockheed Martin Corporation", "Industrials", "Aerospace & Defense", 0.17, 0.02, 0.001),
+    "UNP": ("Union Pacific Corporation", "Industrials", "Railroads", 0.23, 0.007, 0.001),
+    "LIN": ("Linde plc", "Basic Materials", "Specialty Chemicals", 0.09, 0.02, 0.01),
+    "NEM": ("Newmont Corporation", "Basic Materials", "Gold", 0.13, 0.05, 0.008),
+    "PLD": ("Prologis, Inc.", "Real Estate", "REIT - Industrial", 0.27, 0.005, 0.004),
+    "V": ("Visa Inc.", "Financial Services", "Credit Services", 0.03, 0.03, 0.04),
+    "NEE": (
+        "NextEra Energy, Inc.",
+        "Utilities",
+        "Utilities - Regulated Electric",
+        0.55,
+        0.01,
+        0.003,
+    ),
+}
+
+FUNDS = {
+    "IGDA.L": "iShares MSCI World Islamic UCITS ETF",
+    "ISUS.L": "iShares MSCI USA Islamic UCITS ETF",
+    "SPUS": "SP Funds S&P 500 Sharia Industry Exclusions ETF",
+    "HLAL": "Wahed FTSE USA Shariah ETF",
+}
+
+# made-up holdings, never anyone's real account
+POSITIONS = [
+    Position("AAPL_US_EQ", 12.5, 182.40, 254.10, "USD"),
+    Position("MSFT_US_EQ", 4.0, 390.00, 478.20, "USD"),
+    Position("NVDA_US_EQ", 20.0, 95.10, 176.40, "USD"),
+    Position("IGDAl_EQ", 30.0, 62.10, 71.80, "GBP"),
+    Position("BUD_US_EQ", 6.0, 61.00, 58.30, "USD"),
+    Position("SAP_DE_EQ", 3.0, 190.00, 231.00, "EUR"),
+]
+
+# where each made-up price line ends, so the chart roughly matches the holdings
+LAST_PRICE = {"AAPL": 254.1, "MSFT": 478.2, "NVDA": 176.4, "TSLA": 412.0, "XOM": 111.3}
+
+
+def fake_get(ticker: str, **kwargs: Any) -> CompanyFinancials:
+    """Return made-up financials, or nothing at all for a ticker the demo doesn't know."""
+    ticker = ticker.strip().upper()
+    if ticker in FUNDS:
+        return CompanyFinancials(ticker, company_name=FUNDS[ticker], quote_type="ETF")
+    figures = COMPANIES.get(ticker) or _extra(ticker)
+    if figures is None:
+        return CompanyFinancials(ticker)
+    figures = {"quote_type": "EQUITY", "latest_income_statement_year": 2025, **figures}
+    figures.setdefault("interest_income_year", 2025)
+    return CompanyFinancials(ticker, **figures)
+
+
+def _extra(ticker: str) -> dict[str, Any] | None:
+    if ticker not in EXTRA:
+        return None
+    name, sector, industry, debt, cash, interest = EXTRA[ticker]
+    cap, revenue = 5.0e11, 1.0e11
+    return {
+        "company_name": name,
+        "sector": sector,
+        "industry": industry,
+        "market_cap": cap,
+        "total_debt": debt * cap,
+        "cash_and_short_term_investments": cash * cap,
+        "total_revenue": revenue,
+        "interest_income": interest * revenue,
+        "interest_income_revenue": revenue,
+        # total assets a bit under market value, as for most big companies
+        "total_assets": cap * 0.6,
+        "accounts_receivable": cap * 0.03,
+        "balance_sheet_debt": debt * cap,
+        "balance_sheet_cash": cash * cap,
+    }
+
+
+def demo_universe() -> Path:
+    """Write the Discover list for the demo, made of the companies it has figures for."""
+    path = Path(tempfile.gettempdir()) / "clearsift-demo-universe.yaml"
+    path.write_text(
+        "stocks: [" + ", ".join([*COMPANIES, *EXTRA]) + "]\nfunds: [" + ", ".join(FUNDS) + "]\n"
+    )
+    return path
+
+
+def fake_prices(ticker: str, **kwargs: Any) -> list[PricePoint]:
+    """Make a year of believable daily closes, the same every run for the same ticker."""
+    end = LAST_PRICE.get(ticker.upper())
+    if end is None:
+        return []
+    rng = random.Random(ticker)
+    days = [date.today() - timedelta(days=n) for n in range(365, -1, -1)]
+    days = [d for d in days if d.weekday() < 5]
+    walk = [0.0]
+    for _ in days[1:]:
+        walk.append(walk[-1] + rng.gauss(0.0009, 0.016))
+    # shift the walk so it finishes on the price above
+    shift = math.log(end) - walk[-1]
+    return [PricePoint(d, round(math.exp(w + shift), 2)) for d, w in zip(days, walk, strict=True)]
+
+
+class FakeClient:
+    """Stands in for the Trading 212 client."""
+
+    def positions(self) -> list[Position]:
+        return list(POSITIONS)
+
+    def close(self) -> None:
+        pass
+
+
+def main() -> None:
+    web_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else WEB_DIR
+    app = create_app(
+        "config.yaml",
+        get=fake_get,
+        make_client=FakeClient,
+        get_prices=fake_prices,
+        web_dir=web_dir,
+        universe_path=demo_universe(),
+    )
+    print(f"Demo running on made-up data at http://{HOST}:{PORT}")
+    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+import webbrowser
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
@@ -11,11 +13,12 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from clearsift.api.schemas import (
     ComparisonOut,
+    DiscoverOut,
     HealthOut,
     PortfolioOut,
     ScreenOut,
@@ -27,11 +30,12 @@ from clearsift.api.schemas import (
     prices_out,
     verdict_out,
 )
+from clearsift.cards import load_screening_config, parse_tickers
 from clearsift.config import ConfigError, Methodology, ScreeningConfig
-from clearsift.dashboard_data import load_screening_config, parse_tickers
 from clearsift.data.cache import get_financials
 from clearsift.data.models import CompanyFinancials
 from clearsift.data.prices import PricePoint, get_closes
+from clearsift.discover import Discoverer, load_universe
 from clearsift.portfolio import (
     PositionSource,
     fetch_positions,
@@ -59,6 +63,9 @@ HOST = "127.0.0.1"
 PORT = 8000
 # where the React app runs in development, nothing else gets to call the API
 ALLOWED_ORIGINS = ("http://localhost:5173",)
+# where `npm run build` puts the web app, relative to the repo
+WEB_DIR = Path("web/dist")
+BUILD_HINT = "Build the web app first: cd web && npm install && npm run build"
 
 
 def clean_ticker(text: str) -> str | None:
@@ -89,6 +96,9 @@ def create_app(
     get: Callable[..., CompanyFinancials] = get_financials,
     make_client: Callable[[], PositionSource] = T212Client.from_env,
     get_prices: Callable[..., list[PricePoint]] = get_closes,
+    web_dir: str | Path | None = None,
+    universe_path: str | Path = "universe.yaml",
+    discover_in_background: bool = True,
 ) -> FastAPI:
     """Build the clearsift API, with the data sources passed in so tests can fake them."""
     app = FastAPI(
@@ -113,6 +123,29 @@ def create_app(
 
     def getter(refresh: bool) -> Callable[..., CompanyFinancials]:
         return partial(get, refresh=True) if refresh else get
+
+    discoverer = Discoverer(
+        load_tickers=lambda: load_universe(universe_path),
+        screen=lambda ticker: compare_stock(ticker, load(), get=get),
+        background=discover_in_background,
+    )
+
+    @app.get("/api/discover")
+    def discover(standard: str | None = None) -> DiscoverOut:
+        chosen = pick_standard(load(), standard)
+        snap = discoverer.snapshot()
+        results: list[ScreenResult] = []
+        for ticker, outcome in snap.results:
+            if isinstance(outcome, str):
+                results.append(TickerError(ticker=ticker, message=outcome))
+            else:
+                results.append(comparison_out(outcome, chosen))
+        return DiscoverOut(
+            state="done" if snap.state == "done" else "running",
+            done=snap.done,
+            total=snap.total,
+            results=results,
+        )
 
     @app.get("/api/health")
     def health() -> HealthOut:
@@ -196,7 +229,26 @@ def create_app(
             review=review_lines(holdings),
         )
 
+    if web_dir is not None and (Path(web_dir) / "index.html").is_file():
+        _add_web_app(app, Path(web_dir))
+
     return app
+
+
+def _add_web_app(app: FastAPI, web_dir: Path) -> None:
+    root = web_dir.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def web(path: str) -> FileResponse:
+        # a wrong /api address should say so, not quietly get the web page back
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "no such API address")
+        file = (root / path).resolve()
+        # anything outside the build folder, like ../.env, never gets served
+        if path and file.is_relative_to(root) and file.is_file():
+            return FileResponse(file)
+        # every page address is handled by the web app itself, e.g. /stock/AAPL
+        return FileResponse(root / "index.html")
 
 
 def serve(
@@ -205,9 +257,19 @@ def serve(
     get: Callable[..., CompanyFinancials] = get_financials,
     make_client: Callable[[], PositionSource] = T212Client.from_env,
     run: Callable[..., None] = uvicorn.run,
+    web_dir: str | Path = WEB_DIR,
+    open_browser: bool = False,
 ) -> None:
-    """Start the API on this machine only, at http://127.0.0.1:8000."""
-    run(create_app(config_path, get=get, make_client=make_client), host=HOST, port=PORT)
+    """Start the app on this machine only, at http://127.0.0.1:8000."""
+    url = f"http://{HOST}:{PORT}"
+    if not (Path(web_dir) / "index.html").is_file():
+        # the API still works on its own, e.g. with the Vite dev server in front of it
+        print(f"{BUILD_HINT}\nServing just the API at {url}/api for now.")
+    elif open_browser:
+        # give uvicorn a moment to start listening before the browser asks for the page
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    app = create_app(config_path, get=get, make_client=make_client, web_dir=web_dir)
+    run(app, host=HOST, port=PORT)
 
 
 def _add_error_handlers(app: FastAPI) -> None:

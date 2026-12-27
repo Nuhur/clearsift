@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from clearsift.dashboard_data import Colour, comparison_card, stock_card
+from clearsift.cards import Colour, comparison_card, stock_card
 from clearsift.data.prices import PricePoint
 from clearsift.portfolio import NOT_CONVERTED, Holding
 from clearsift.screening.business import Base, Outcome, RatioCheck, RatioValue, Status
@@ -112,6 +112,14 @@ ScreenResult = Annotated[VerdictOut | ComparisonOut | TickerError, Field(discrim
 
 
 class ScreenOut(BaseModel):
+    results: list[ScreenResult]
+
+
+class DiscoverOut(BaseModel):
+    # running while the list is still being screened, so the page can show progress
+    state: Literal["running", "done"]
+    done: int
+    total: int
     results: list[ScreenResult]
 
 

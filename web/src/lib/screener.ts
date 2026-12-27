@@ -1,4 +1,5 @@
 import type { ComparisonOut, ScreenResult, StandardOut, TickerError } from '../api'
+import type { StatusWord } from '../status'
 import { checkByHandNotes, failReason } from './headline'
 import { limitPercent, ratioName } from './ratios'
 import { STANDARDS, type StandardName, parseStandard } from './standards'
@@ -171,4 +172,33 @@ function errorReason(result: TickerError | ScreenResult): string {
 
 function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+export const SORTS = ['Added', 'Result', 'Ticker'] as const
+export type SortBy = (typeof SORTS)[number]
+
+const RANK: Record<RowWord, number> = {
+  Passes: 0,
+  'Passes, check by hand': 1,
+  Fails: 2,
+  "Couldn't be read": 3,
+}
+
+/** Put the rows in the asked-for order, keeping the typed order for ties. */
+export function sortResults(
+  results: ScreenResult[],
+  by: SortBy,
+  name: StandardName,
+): ScreenResult[] {
+  if (by === 'Added') return results
+  // copy first, so the order they were typed in is never lost
+  const rows = [...results]
+  if (by === 'Ticker') return rows.sort((a, b) => a.ticker.localeCompare(b.ticker))
+  return rows.sort((a, b) => RANK[rowResult(a, name).word] - RANK[rowResult(b, name).word])
+}
+
+/** The status word a row's result maps to, for the summary strip. */
+export function rowStatus(result: ScreenResult, name: StandardName): StatusWord {
+  const { word } = rowResult(result, name)
+  return word === 'Passes, check by hand' ? 'Check by hand' : word
 }

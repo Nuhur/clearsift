@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -16,12 +15,8 @@ from clearsift.cli import (
     warnings,
 )
 from clearsift.config import ConfigError, ScreeningConfig, load_config
-from clearsift.data.cache import get_financials
-from clearsift.data.models import CompanyFinancials
-from clearsift.portfolio import NOT_CONVERTED, Holding, quantity_text
 from clearsift.screening.business import RatioValue, check_excluded_sectors
-from clearsift.screening.screen import StockVerdict, compare_stock, screen_stock
-from clearsift.t212.models import Position
+from clearsift.screening.screen import StockVerdict
 
 Colour = Literal["green", "amber", "red"]
 
@@ -67,31 +62,6 @@ class ComparisonCard:
     business_reasons: list[str]
     standards: list[StandardResult]
     summary: str
-
-
-@dataclass(frozen=True)
-class ErrorCard:
-    ticker: str
-    message: str
-
-
-@dataclass(frozen=True)
-class NotCheckedCard:
-    ticker: str
-    message: str
-
-
-Card = StockCard | ComparisonCard | ErrorCard | NotCheckedCard
-
-
-@dataclass(frozen=True)
-class ChartRow:
-    label: str
-    value: float
-    limit: float
-    colour: str
-    text: str
-    axis_max: float
 
 
 def load_screening_config(path: str | Path = "config.yaml") -> ScreeningConfig:
@@ -163,75 +133,3 @@ def comparison_card(verdicts: list[StockVerdict], chosen: str) -> ComparisonCard
         ],
         summary=standards_summary(verdicts),
     )
-
-
-def screen_cards(
-    tickers: Sequence[str],
-    config: ScreeningConfig,
-    compare: bool,
-    get: Callable[..., CompanyFinancials] = get_financials,
-) -> list[Card]:
-    """Screen each ticker and turn the results into cards."""
-    cards: list[Card] = []
-    for ticker in tickers:
-        try:
-            if compare:
-                verdicts = compare_stock(ticker, config, get=get)
-                cards.append(comparison_card(verdicts, config.methodology.label))
-            else:
-                cards.append(stock_card(screen_stock(ticker, config, get=get)))
-        except ValueError as exc:
-            # one bad ticker shouldn't stop the others from showing
-            cards.append(ErrorCard(ticker.strip().upper(), str(exc)))
-    return cards
-
-
-def holding_card(
-    holding: Holding, compare: bool = False
-) -> StockCard | ComparisonCard | NotCheckedCard:
-    """Turn one holding into a card, titled with both tickers."""
-    if holding.verdict is None:
-        return NotCheckedCard(holding.title, NOT_CONVERTED)
-    if compare:
-        # the holding's own verdict is the standard picked in config.yaml
-        card = comparison_card(holding.verdicts, holding.verdict.methodology)
-        return replace(card, ticker=holding.title)
-    return replace(stock_card(holding.verdict), ticker=holding.title)
-
-
-def holding_values(position: Position) -> list[tuple[str, str]]:
-    """List a holding's quantity and prices, for when values are switched on."""
-    return [
-        ("Quantity", quantity_text(position.quantity)),
-        ("Average price", _price(position.average_price, position.currency)),
-        ("Current price", _price(position.current_price, position.currency)),
-    ]
-
-
-def _price(price: float | None, currency: str | None) -> str:
-    if price is None:
-        return "unknown"
-    # at least 2 places like money, but up to 4 so a 0.0345 share doesn't show as 0.03
-    whole, fraction = f"{price:,.4f}".split(".")
-    text = f"{whole}.{fraction.rstrip('0').ljust(2, '0')}"
-    return f"{text} {currency}" if currency else text
-
-
-def chart_rows(ratios: Sequence[RatioValue]) -> list[ChartRow]:
-    """Turn ratio values into rows for the bar charts, in percent."""
-    rows = []
-    for ratio in ratios:
-        value, limit = ratio.ratio * 100, ratio.limit * 100
-        rows.append(
-            ChartRow(
-                label=ratio.name.capitalize(),
-                value=value,
-                limit=limit,
-                colour=COLOURS["green" if ratio.passed else "red"],
-                text=f"{value:.2f}%",
-                # room past whichever is bigger, so the limit line never sits on the edge.
-                # A zero limit with a zero value still needs an axis to draw on
-                axis_max=max(value, limit) * 1.15 or 1.0,
-            )
-        )
-    return rows

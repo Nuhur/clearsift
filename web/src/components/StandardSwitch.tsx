@@ -25,7 +25,7 @@ export function StandardSwitch({
     <div
       role="radiogroup"
       aria-label="Standard"
-      className="inline-flex shrink-0 rounded-lg border border-line bg-surface p-1"
+      className="inline-flex shrink-0 self-start rounded-full border border-line bg-surface p-1 lg:self-auto"
     >
       {STANDARDS.map((standard, index) => {
         const checked = standard === value
@@ -42,7 +42,7 @@ export function StandardSwitch({
             tabIndex={checked || (value === null && index === 0) ? 0 : -1}
             onClick={() => onChange(standard)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={`min-h-11 rounded-md px-4 text-sm font-bold ${
+            className={`min-h-10 rounded-full px-4 text-sm font-bold ${
               checked ? 'bg-ink text-paper' : 'text-body hover:text-ink'
             }`}
           >

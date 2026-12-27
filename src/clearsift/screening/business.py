@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from clearsift.config import ScreeningConfig
 from clearsift.data.models import CompanyFinancials
@@ -40,7 +40,7 @@ class ScreenResult:
     # only the ratio screen fills these, purification needs the actual number
     interest_ratio: float | None = None
     interest_year: int | None = None
-    # every ratio that could be worked out, so the dashboard can chart them
+    # every ratio that could be worked out, so the web app can draw them
     ratio_values: tuple[RatioValue, ...] = ()
     # every ratio the standard checks, missing ones too, so nothing quietly drops off the page
     ratio_checks: tuple[RatioCheck, ...] = ()
@@ -326,8 +326,9 @@ def screen_business(financials: CompanyFinancials, config: ScreeningConfig) -> S
     if missing:
         return ScreenResult("excluded", missing)
 
-    sector = _normalise(financials.sector)
-    industry = _normalise(financials.industry)
+    # both were checked for None just above
+    sector = _normalise(cast(str, financials.sector))
+    industry = _normalise(cast(str, financials.industry))
     if sector not in KNOWN_INDUSTRIES_BY_SECTOR:
         return ScreenResult("excluded", [f"sector '{sector}' isn't one we recognise"])
     if not any(industry in industries for industries in KNOWN_INDUSTRIES_BY_SECTOR.values()):

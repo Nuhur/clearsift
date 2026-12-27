@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, START_HINT } from './api'
 
 export type ApiState<T> =
-  | { state: 'loading' }
-  | { state: 'error'; error: ApiError }
-  | { state: 'done'; data: T }
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'done'; data: T }
 
 type Settled<T> = { key: string; result: ApiState<T> }
 
@@ -36,5 +34,8 @@ export function useApi<T>(key: string, load: (signal: AbortSignal) => Promise<T>
 export function asApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error
   // anything else is a bug on this side, but it still needs a way forward
-  return new ApiError("Couldn't load this page", `Reload the page. ${START_HINT} if it isn't running.`)
+  return new ApiError(
+    "Couldn't load this page",
+    `Reload the page. ${START_HINT} if it isn't running.`,
+  )
 }

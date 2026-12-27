@@ -11,6 +11,7 @@ import {
   valuePercent,
 } from '../lib/ratios'
 import { type SlidePhase, useSlideIn } from '../useSlideIn'
+import { PANEL, PANEL_TITLE } from './Block'
 import { RatioBar } from './RatioBar'
 
 const CIRCLES: Record<OutcomeWord, { mark: string; style: string }> = {
@@ -39,18 +40,15 @@ export function SievePanel({
   const notes = checkByHandNotes(verdict, standard)
   const phase = useSlideIn(standard.methodology)
   return (
-    <section
-      className="rounded-lg border border-line bg-surface p-5 sm:p-6"
-      aria-labelledby="sieve"
-    >
-      <h2 id="sieve" className="text-xl font-extrabold">
+    <section className={`${PANEL} p-5 sm:p-7`} aria-labelledby="sieve">
+      <h2 id="sieve" className={PANEL_TITLE}>
         How it went through the sieve
       </h2>
       <p className="mt-1 text-muted">
         Each rule is a gate. The dark line is the limit, and the dot is where {ticker} sits.
       </p>
       {/* the thread runs down through the middle of the circles */}
-      <ol className="relative mt-6 space-y-6 before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-line3">
+      <ol className="relative mt-7 space-y-7 before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-line3">
         <Row word={business.word}>
           <div className="min-w-0 sm:col-span-2">
             <p className="font-bold text-ink">{business.label}</p>
@@ -63,7 +61,7 @@ export function SievePanel({
         ))}
       </ol>
       {notes.length > 0 && (
-        <div className="mt-6 rounded-md bg-warnbg px-4 py-3 text-warntext">
+        <div className="mt-7 rounded-xl bg-warnbg px-4 py-3 text-warntext">
           {notes.map((note) => (
             <p key={note}>
               <strong>Why check by hand:</strong> {note}.
@@ -92,7 +90,9 @@ function RatioRow({ check, phase }: { check: RatioCheckOut; phase: SlidePhase })
       </div>
       <div className="text-right">
         {check.value !== null && (
-          <p className={`font-extrabold ${offScale ? 'text-fail' : 'text-ink'}`}>
+          <p
+            className={`text-lg leading-tight font-extrabold ${offScale ? 'text-fail' : 'text-ink'}`}
+          >
             {valuePercent(check.value, check.limit)}
           </p>
         )}

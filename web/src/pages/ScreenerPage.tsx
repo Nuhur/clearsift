@@ -2,14 +2,17 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { type ApiError, type ComparisonOut, type ScreenResult, getScreen } from '../api'
 import { ApiErrorBox } from '../components/ApiView'
-import { Block, HEADLINE } from '../components/Block'
+import { Block, HEADLINE, PANEL } from '../components/Block'
 import { RatioBar } from '../components/RatioBar'
 import { StandardSwitch } from '../components/StandardSwitch'
+import { SummaryStrip } from '../components/SummaryStrip'
 import { Switch } from '../components/Switch'
 import { TickerTags } from '../components/TickerTags'
 import { isOverLimit, ratioName, valuePercent } from '../lib/ratios'
 import {
   DEFAULT_TICKERS,
+  SORTS,
+  type SortBy,
   type RowWord,
   type ScreenerUrl,
   type ShortWord,
@@ -18,14 +21,18 @@ import {
   fundText,
   parseScreenerUrl,
   rowResult,
+  rowStatus,
   sameTickers,
   screenHeadline,
   screenerSearch,
   shortWord,
+  sortResults,
   standardFor,
 } from '../lib/screener'
 import { STANDARDS, type StandardName, parseStandard } from '../lib/standards'
+import { IS_STATIC } from '../demo'
 import { asApiError } from '../useApi'
+import { usePageTitle } from '../usePageTitle'
 import { type SlidePhase, useSlideIn } from '../useSlideIn'
 
 const ROW_WORDS: Record<RowWord, string> = {
@@ -43,7 +50,7 @@ const SHORT_WORDS: Record<ShortWord, string> = {
 
 // ticker on the left, bars in the middle, result on the right. On phones the bars drop below
 const ROW_GRID =
-  'grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 sm:grid-cols-[10rem_minmax(0,1fr)_13rem]'
+  'grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 sm:grid-cols-[11rem_minmax(0,1fr)_14rem]'
 
 interface Request {
   tickers: string[]
@@ -62,6 +69,8 @@ interface Screened {
 export function ScreenerPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  usePageTitle('Screener')
+  const [sortBy, setSortBy] = useState<SortBy>('Added')
   const url = parseScreenerUrl(params)
 
   const [tags, setTags] = useState<string[]>(() => url.tickers ?? DEFAULT_TICKERS)
@@ -125,11 +134,7 @@ export function ScreenerPage() {
     <>
       <Heading loading={loading} screened={screened} standard={viewing} compare={url.compare} />
 
-      <form
-        onSubmit={screen}
-        className="mt-8 rounded-lg border border-line bg-surface p-4 sm:p-5"
-        aria-label="Screen stocks"
-      >
+      <form onSubmit={screen} className={`${PANEL} mt-10 p-4 sm:p-5`} aria-label="Screen stocks">
         <TickerTags tickers={tags} onChange={setTags} />
         <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
           <Switch
@@ -137,12 +142,13 @@ export function ScreenerPage() {
             checked={url.compare}
             onChange={(compare) => setUrl({ compare })}
           />
-          <Switch label="Fresh data" checked={fresh} onChange={setFresh} />
+          {/* the website has no server to fetch fresh figures with */}
+          {!IS_STATIC && <Switch label="Fresh data" checked={fresh} onChange={setFresh} />}
           <StandardSwitch value={shown} onChange={(standard) => setUrl({ standard })} />
           <button
             type="submit"
             disabled={loading || tags.length === 0}
-            className="min-h-11 rounded-md bg-action px-6 font-bold text-white disabled:opacity-60 sm:ml-auto"
+            className="min-h-11 rounded-full bg-action px-7 font-bold text-white hover:brightness-110 disabled:opacity-60 sm:ml-auto"
           >
             {loading ? 'Screening' : 'Screen'}
           </button>
@@ -159,11 +165,16 @@ export function ScreenerPage() {
         {request !== null && <LoadingRows tickers={request.tickers} />}
         {!loading && error === null && screened !== null && (
           <>
-            {!sameTickers(tags, screened.tickers) && (
-              <p className="mb-3 text-sm text-muted">Tickers changed. Press Screen to update.</p>
-            )}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted">
+                {sameTickers(tags, screened.tickers)
+                  ? `${screened.results.length} ${screened.results.length === 1 ? 'stock' : 'stocks'}, tap one for the full screen`
+                  : 'Tickers changed. Press Screen to update.'}
+              </p>
+              <SortSwitch value={sortBy} onChange={setSortBy} />
+            </div>
             <Results
-              results={screened.results}
+              results={sortResults(screened.results, sortBy, viewing)}
               standard={viewing}
               compare={url.compare}
               phase={phase}
@@ -203,17 +214,23 @@ function Heading({
     return (
       <div>
         <h1 className={HEADLINE}>Screen any stock.</h1>
-        <p className="mt-3 text-muted">Add tickers below and press Screen.</p>
+        <p className="mt-4 text-lg text-muted">
+          Add tickers below and press Screen. Each one is checked against what the business does and
+          its debt, cash and interest income.
+        </p>
       </div>
     )
   }
   return (
     <div>
       <h1 className={HEADLINE}>{screenHeadline(screened.results, standard)}</h1>
-      <p className="mt-3 text-muted">
+      <p className="mt-4 text-lg text-muted">
         Screened against {standard.toUpperCase()} with figures from Yahoo Finance.
       </p>
       {compare && <p className="mt-1 text-muted">{compareSummary(screened.results)}</p>}
+      <div className="mt-8">
+        <SummaryStrip words={screened.results.map((r) => rowStatus(r, standard))} />
+      </div>
     </div>
   )
 }
@@ -231,12 +248,12 @@ function Results({
 }) {
   const headings = compare ? [] : columnHeadings(results, standard)
   return (
-    <div className="rounded-lg border border-line bg-surface">
+    <div className={PANEL}>
       {headings.length > 0 && (
-        // on phones each bar carries its own label instead
+        // on phones each bar carries its own label instead. Sticks under the header on long lists
         <div
           aria-hidden="true"
-          className={`hidden border-b border-line2 px-5 py-3 text-sm font-bold text-muted sm:grid ${ROW_GRID}`}
+          className={`sticky top-16 z-10 hidden rounded-t-2xl border-b border-line2 bg-surface/95 px-5 py-3 text-sm font-bold text-muted backdrop-blur sm:grid ${ROW_GRID}`}
         >
           <span>Stock</span>
           <Bars count={headings.length}>
@@ -278,7 +295,7 @@ function Row({
   const to = `/stock/${encodeURIComponent(result.ticker)}?standard=${standard}`
   return (
     <li>
-      <Link to={to} className={`${ROW_GRID} px-5 py-4 hover:bg-paper`}>
+      <Link to={to} className={`${ROW_GRID} px-5 py-5 hover:bg-paper`}>
         <div className="min-w-0">
           <p className="font-extrabold break-words text-ink">{result.ticker}</p>
           {name !== null && name !== result.ticker && (
@@ -371,10 +388,7 @@ function Bars({ count, children }: { count: number; children: ReactNode }) {
 
 function LoadingRows({ tickers }: { tickers: string[] }) {
   return (
-    <ul
-      aria-hidden="true"
-      className="divide-y divide-line2 rounded-lg border border-line bg-surface"
-    >
+    <ul aria-hidden="true" className={`${PANEL} divide-y divide-line2`}>
       {tickers.map((ticker) => (
         <li key={ticker} className={`${ROW_GRID} px-5 py-4`}>
           <div>
@@ -391,6 +405,27 @@ function LoadingRows({ tickers }: { tickers: string[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+function SortSwitch({ value, onChange }: { value: SortBy; onChange: (by: SortBy) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Sort by" className="inline-flex rounded-full bg-track p-1">
+      {SORTS.map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={option === value}
+          onClick={() => onChange(option)}
+          className={`h-9 rounded-full px-3 text-sm font-bold ${
+            option === value ? 'bg-surface text-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          {option}
+        </button>
+      ))}
+    </div>
   )
 }
 

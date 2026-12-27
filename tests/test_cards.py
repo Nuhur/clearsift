@@ -6,29 +6,20 @@ from typing import Any
 import pytest
 import yaml
 
-from clearsift.cli import BUSINESS_WARNING, INTEREST_WARNING
-from clearsift.config import ConfigError, ScreeningConfig, load_config
-from clearsift.dashboard_data import (
-    COLOURS,
+from clearsift.cards import (
     ComparisonCard,
-    ErrorCard,
-    NotCheckedCard,
     StockCard,
-    chart_rows,
     colour,
     comparison_card,
-    holding_card,
-    holding_values,
     load_screening_config,
     parse_tickers,
-    screen_cards,
     stock_card,
 )
+from clearsift.cli import BUSINESS_WARNING, INTEREST_WARNING
+from clearsift.config import ConfigError, ScreeningConfig, load_config
 from clearsift.data.models import CompanyFinancials
-from clearsift.portfolio import Holding, screen_holdings
 from clearsift.screening.business import RatioValue
 from clearsift.screening.screen import compare_stock, screen_stock
-from clearsift.t212.models import Position
 
 CONFIG: dict[str, Any] = {
     "screening": {
@@ -357,234 +348,6 @@ def test_comparison_card_interest_warning_per_standard_when_not_trusted(
     assert card.warnings == []
     assert [s.warning for s in card.standards] == [INTEREST_WARNING, INTEREST_WARNING]
     assert [s.colour for s in card.standards] == ["amber", "amber"]
-
-
-# screen_cards
-
-
-def test_screen_cards_one_per_ticker(strict: ScreeningConfig) -> None:
-    get = FakeGet({"ABC": GOOD, "MO": TOBACCO})
-
-    cards = screen_cards(["ABC", "MO"], strict, compare=False, get=get)
-
-    assert [type(c) for c in cards] == [StockCard, StockCard]
-    assert [c.ticker for c in cards] == ["ABC", "MO"]
-    assert get.calls == ["ABC", "MO"]
-
-
-def test_screen_cards_compare(strict: ScreeningConfig) -> None:
-    get = FakeGet({"ABC": GOOD})
-
-    cards = screen_cards(["ABC"], strict, compare=True, get=get)
-
-    assert isinstance(cards[0], ComparisonCard)
-    # fetched once and judged under both standards
-    assert get.calls == ["ABC"]
-
-
-def test_screen_cards_error_does_not_stop_the_rest(strict: ScreeningConfig) -> None:
-    def get(ticker: str, **kwargs: Any) -> CompanyFinancials:
-        if ticker == "BAD":
-            raise ValueError("something went wrong")
-        return CompanyFinancials(ticker=ticker, **GOOD)
-
-    cards = screen_cards(["BAD", "ABC"], strict, compare=False, get=get)
-
-    assert cards[0] == ErrorCard("BAD", "something went wrong")
-    assert isinstance(cards[1], StockCard)
-
-
-def test_screen_cards_empty(strict: ScreeningConfig) -> None:
-    assert screen_cards([], strict, compare=False, get=FakeGet({})) == []
-
-
-# chart_rows
-
-
-def test_chart_rows() -> None:
-    rows = chart_rows(
-        [
-            RatioValue("debt", 0.1, 0.3, True),
-            RatioValue("receivables plus cash", 0.6, 0.5, False),
-        ]
-    )
-
-    assert [(r.label, r.text, r.colour) for r in rows] == [
-        ("Debt", "10.00%", COLOURS["green"]),
-        ("Receivables plus cash", "60.00%", COLOURS["red"]),
-    ]
-    assert rows[0].value == pytest.approx(10.0)
-    assert rows[0].limit == pytest.approx(30.0)
-
-
-def test_chart_axis_fits_the_limit_when_value_is_small() -> None:
-    (row,) = chart_rows([RatioValue("debt", 0.01, 0.3, True)])
-
-    assert row.axis_max == pytest.approx(34.5)
-
-
-def test_chart_axis_fits_the_value_when_over_the_limit() -> None:
-    (row,) = chart_rows([RatioValue("debt", 0.5, 0.3, False)])
-
-    assert row.axis_max == pytest.approx(57.5)
-
-
-def test_chart_axis_with_zero_limit_and_value() -> None:
-    (row,) = chart_rows([RatioValue("interest income", 0.0, 0.0, True)])
-
-    assert row.axis_max == 1.0
-
-
-def test_chart_rows_empty() -> None:
-    assert chart_rows([]) == []
-
-
-# holding_card
-
-
-def _position(
-    ticker: str | None,
-    quantity: float | None = 2.0,
-    average_price: float | None = 321.5,
-    current_price: float | None = 987.25,
-    currency: str | None = "USD",
-) -> Position:
-    return Position(
-        ticker=ticker,
-        quantity=quantity,
-        average_price=average_price,
-        current_price=current_price,
-        currency=currency,
-    )
-
-
-def _holding(config: ScreeningConfig, ticker: str, data: dict[str, dict[str, Any]]) -> Holding:
-    (holding,) = screen_holdings([_position(ticker)], config, get=FakeGet(data))
-    return holding
-
-
-def test_holding_card_titled_with_both_tickers(strict: ScreeningConfig) -> None:
-    card = holding_card(_holding(strict, "MO_US_EQ", {"MO": TOBACCO}))
-
-    assert isinstance(card, StockCard)
-    assert card.ticker == "MO (MO_US_EQ)"
-    assert card.result == "FAIL (excluded)"
-    assert card.colour == "red"
-
-
-def test_holding_card_matches_screener_card(strict: ScreeningConfig) -> None:
-    holding = _holding(strict, "MSFT_US_EQ", {"MSFT": GOOD})
-
-    card = holding_card(holding)
-
-    assert card == replace(_screen(strict, GOOD, ticker="MSFT"), ticker="MSFT (MSFT_US_EQ)")
-
-
-def test_holding_card_not_checked(strict: ScreeningConfig) -> None:
-    card = holding_card(_holding(strict, "SAPd_EQ", {}))
-
-    assert card == NotCheckedCard("SAPd_EQ", "couldn't convert ticker, check by hand")
-
-
-def test_holding_card_has_no_money_values(strict: ScreeningConfig) -> None:
-    # values only show when switched on, so the card itself mustn't carry them
-    for ticker in ("MSFT_US_EQ", "SAPd_EQ"):
-        text = repr(holding_card(_holding(strict, ticker, {"MSFT": GOOD})))
-
-        assert "321.5" not in text
-        assert "987.25" not in text
-        assert "USD" not in text
-
-
-def _compared(config: ScreeningConfig, ticker: str, data: dict[str, dict[str, Any]]) -> Holding:
-    (holding,) = screen_holdings([_position(ticker)], config, compare=True, get=FakeGet(data))
-    return holding
-
-
-def test_holding_card_compare(strict: ScreeningConfig) -> None:
-    # fails AAOIFI (the one picked in the config) on debt, passes FTSE
-    holding = _compared(strict, "ABC_US_EQ", {"ABC": {**GOOD, "total_debt": 400.0}})
-
-    card = holding_card(holding, compare=True)
-
-    assert isinstance(card, ComparisonCard)
-    assert card.ticker == "ABC (ABC_US_EQ)"
-    assert card.methodology == "AAOIFI"
-    assert card.result == "FAIL (excluded)"
-    assert card.colour == "red"
-    assert [(s.methodology, s.colour) for s in card.standards] == [
-        ("AAOIFI", "red"),
-        ("FTSE", "green"),
-    ]
-    assert card.summary == "passes under 1 of 2 standards"
-
-
-def test_holding_card_compare_matches_screener(strict: ScreeningConfig) -> None:
-    card = holding_card(_compared(strict, "MSFT_US_EQ", {"MSFT": GOOD}), compare=True)
-
-    assert card == replace(_compare(strict, GOOD, ticker="MSFT"), ticker="MSFT (MSFT_US_EQ)")
-
-
-def test_holding_card_compare_follows_another_chosen_standard(strict: ScreeningConfig) -> None:
-    config = replace(strict, methodology=strict.methodologies[1])
-    data = {"ABC": {**GOOD, "total_debt": 400.0}}
-
-    card = holding_card(_compared(config, "ABC_US_EQ", data), compare=True)
-
-    assert isinstance(card, ComparisonCard)
-    assert card.methodology == "FTSE"
-    assert card.result == "PASS (compliant)"
-
-
-def test_holding_card_compare_not_checked(strict: ScreeningConfig) -> None:
-    card = holding_card(_compared(strict, "SAPd_EQ", {}), compare=True)
-
-    assert card == NotCheckedCard("SAPd_EQ", "couldn't convert ticker, check by hand")
-
-
-def test_holding_card_compare_has_no_money_values(strict: ScreeningConfig) -> None:
-    text = repr(holding_card(_compared(strict, "MSFT_US_EQ", {"MSFT": GOOD}), compare=True))
-
-    assert "321.5" not in text
-    assert "987.25" not in text
-    assert "USD" not in text
-
-
-# holding_values
-
-
-def test_holding_values() -> None:
-    assert holding_values(_position("MSFT_US_EQ", quantity=3.5)) == [
-        ("Quantity", "3.5"),
-        ("Average price", "321.50 USD"),
-        ("Current price", "987.25 USD"),
-    ]
-
-
-@pytest.mark.parametrize(
-    ("price", "expected"),
-    [
-        (5.0, "5.00 GBX"),
-        (1234.5, "1,234.50 GBX"),
-        (0.0345, "0.0345 GBX"),
-        (12.34567, "12.3457 GBX"),
-        (None, "unknown"),
-    ],
-)
-def test_holding_values_prices(price: float | None, expected: str) -> None:
-    values = holding_values(_position("VODl_EQ", average_price=price, currency="GBX"))
-
-    assert values[1] == ("Average price", expected)
-
-
-def test_holding_values_unknown_quantity_and_currency() -> None:
-    values = holding_values(_position("ABC_US_EQ", quantity=None, currency=None))
-
-    assert values == [
-        ("Quantity", "unknown"),
-        ("Average price", "321.50"),
-        ("Current price", "987.25"),
-    ]
 
 
 def test_stock_card_trusted_older_year_has_no_warning(standard: ScreeningConfig) -> None:
