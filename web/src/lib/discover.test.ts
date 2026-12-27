@@ -7,6 +7,7 @@ import {
   discoverRows,
   getsThrough,
   industryCounts,
+  searchRows,
   sectorGroups,
 } from './discover'
 
@@ -82,11 +83,32 @@ describe('industryCounts', () => {
 describe('discoverHeadline', () => {
   it('counts the ones that get through', () => {
     expect(discoverHeadline(discoverRows(results, 'aaoifi'))).toBe(
-      '3 of 5 popular stocks and funds get through.',
+      '3 of 5 well-known stocks and funds get through.',
     )
     expect(discoverHeadline(discoverRows(results.slice(0, 2), 'aaoifi'))).toBe(
-      'All 2 popular stocks and funds get through.',
+      'All 2 well-known stocks and funds get through.',
     )
     expect(discoverHeadline([])).toBe('Nothing to show yet.')
+  })
+})
+
+describe('searchRows', () => {
+  const rows = discoverRows(
+    [
+      verdict({ ticker: 'AMD' }, { name: 'Advanced Micro Devices, Inc.' }),
+      verdict({ ticker: 'AAPL' }, { name: 'Apple Inc.' }),
+      verdict({ ticker: 'MSFT' }, { name: 'Microsoft Corporation' }),
+    ],
+    'aaoifi',
+  )
+
+  it('matches tickers first, then names, then words in names', () => {
+    expect(searchRows(rows, 'a').map((r) => r.ticker)).toEqual(['AAPL', 'AMD'])
+    expect(searchRows(rows, 'micro').map((r) => r.ticker)).toEqual(['MSFT', 'AMD'])
+    expect(searchRows(rows, 'apple').map((r) => r.ticker)).toEqual(['AAPL'])
+  })
+
+  it('finds nothing for an empty box', () => {
+    expect(searchRows(rows, '  ')).toEqual([])
   })
 })

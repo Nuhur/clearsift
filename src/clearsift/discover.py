@@ -27,7 +27,8 @@ State = Literal["idle", "running", "done"]
 def load_universe(path: str | Path = "universe.yaml") -> list[str]:
     """Read the tickers for the Discover page, in file order without repeats."""
     try:
-        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        # read everything as text, or tickers like ON and O would turn into true and false
+        raw = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     except FileNotFoundError as exc:
         raise ConfigError(f"{path} is missing") from exc
     except yaml.YAMLError as exc:
@@ -63,6 +64,7 @@ class Discoverer:
     screen: Callable[[str], list[StockVerdict]]
     # tests turn this off, so the whole list is screened before start() returns
     background: bool = True
+    workers: int = WORKERS
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _state: State = "idle"
@@ -98,7 +100,7 @@ class Discoverer:
             )
 
     def _run(self) -> None:
-        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        with ThreadPoolExecutor(max_workers=self.workers) as pool:
             for ticker, outcome in zip(self._order, pool.map(self._one, self._order), strict=True):
                 with self._lock:
                     self._results[ticker] = outcome

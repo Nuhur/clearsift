@@ -1,18 +1,70 @@
 # The stocks and funds the Discover page screens. Yahoo tickers, uppercase.
-# The headings are only here to keep the list tidy. The page groups by the
-# sector and industry Yahoo Finance gives each one, not by these.
-# Add or remove whatever you like. Each one is a yfinance fetch the first time.
+# Roughly: the S&P 500, the Nasdaq 100, the FTSE 100, big overseas companies
+# listed in the US, and Sharia-certified funds.
+# The headings only keep the list tidy. The page groups by the sector and
+# industry Yahoo Finance gives each one, not by these. A ticker Yahoo has no
+# figures for is left off the website rather than shown as a gap.
 
-technology: [AAPL, MSFT, NVDA, AVGO, ORCL, CRM, ADBE, AMD, CSCO, ACN, IBM, INTU, QCOM, TXN, AMAT, NOW, MU, LRCX, ADI, KLAC, SNPS, CDNS, PANW, ANET, ASML]
-communication: [GOOGL, META, NFLX, TMUS, DIS, VZ, T]
-consumer: [AMZN, TSLA, HD, MCD, NKE, SBUX, LOW, TJX, BKNG, COST, WMT, PG, KO, PEP, PM, MO, BUD]
-healthcare: [LLY, JNJ, UNH, ABBV, MRK, TMO, ABT, ISRG, DHR, AMGN, PFE, VRTX, SYK, MDT, AZN.L, GSK.L]
-industrials: [GE, CAT, HON, UNP, RTX, LMT, DE, UPS, ETN, ADP, BA, WM]
-energy_and_materials: [XOM, CVX, COP, LIN, SHW, APD, FCX, NEM, SHEL.L, BP.L, RIO.L]
-financials_and_property: [JPM, V, MA, BAC, GS, AXP, BRK-B, PLD, AMT, EQIX, HSBA.L, LLOY.L]
-utilities: [NEE, SO, DUK]
-uk: [ULVR.L, REL.L, DGE.L, BATS.L, NG.L, RR.L, ARM]
+sp500: [
+  MMM, AOS, ABT, ABBV, ACN, ADBE, AMD, AES, AFL, A, APD, ABNB, AKAM, ALB, ARE, ALGN, ALLE, LNT,
+  ALL, GOOGL, GOOG, MO, AMZN, AMCR, AEE, AEP, AXP, AIG, AMT, AWK, AMP, AME, AMGN, APH, ADI, AON,
+  APA, APO, AAPL, AMAT, APTV, ACGL, ADM, ANET, AJG, AIZ, T, ATO, ADSK, ADP, AZO, AVB, AVY, AXON,
+  BKR, BALL, BAC, BAX, BDX, BRK-B, BBY, TECH, BIIB, BLK, BX, BK, BA, BKNG, BSX, BMY, AVGO, BR,
+  BRO, BF-B, BLDR, BG, BXP, CHRW, CDNS, CZR, CPT, CPB, COF, CAH, KMX, CCL, CARR, CAT, CBOE, CBRE,
+  CDW, COR, CNC, CNP, CF, CRL, SCHW, CHTR, CVX, CMG, CB, CHD, CI, CINF, CTAS, CSCO, C, CFG, CLX,
+  CME, CMS, KO, CTSH, COIN, CL, CMCSA, CAG, COP, ED, STZ, CEG, COO, CPRT, GLW, CPAY, CTVA, CSGP,
+  COST, CTRA, CRWD, CCI, CSX, CMI, CVS, DHR, DRI, DDOG, DVA, DAY, DECK, DE, DELL, DAL, DVN, DXCM,
+  FANG, DLR, DG, DLTR, D, DPZ, DASH, DOV, DOW, DHI, DTE, DUK, DD, EMN, ETN, EBAY, ECL, EIX, EW,
+  EA, ELV, EMR, ENPH, ETR, EOG, EPAM, EQT, EFX, EQIX, EQR, ERIE, ESS, EL, EG, EVRG, ES, EXC, EXE,
+  EXPE, EXPD, EXR, XOM, FFIV, FDS, FICO, FAST, FRT, FDX, FIS, FITB, FSLR, FE, FI, F, FTNT, FTV,
+  FOXA, FOX, BEN, FCX, GRMN, IT, GE, GEHC, GEV, GEN, GNRC, GD, GIS, GM, GPC, GILD, GPN, GL, GDDY,
+  GS, HAL, HIG, HAS, HCA, DOC, HSIC, HSY, HES, HPE, HLT, HOLX, HD, HON, HRL, HST, HWM, HPQ, HUBB,
+  HUM, HBAN, HII, IBM, IEX, IDXX, ITW, INCY, IR, PODD, INTC, ICE, IFF, IP, IPG, INTU, ISRG, IVZ,
+  INVH, IQV, IRM, JBHT, JBL, JKHY, J, JNJ, JCI, JPM, K, KVUE, KDP, KEY, KEYS, KMB, KIM, KMI, KKR,
+  KLAC, KHC, KR, LHX, LH, LRCX, LW, LVS, LDOS, LEN, LII, LLY, LIN, LYV, LKQ, LMT, L, LOW, LULU,
+  LYB, MTB, MPC, MKTX, MAR, MMC, MLM, MAS, MA, MTCH, MKC, MCD, MCK, MDT, MRK, META, MET, MTD,
+  MGM, MCHP, MU, MSFT, MAA, MRNA, MHK, MOH, TAP, MDLZ, MPWR, MNST, MCO, MS, MOS, MSI, MSCI, NDAQ,
+  NTAP, NFLX, NEM, NWSA, NWS, NEE, NKE, NI, NDSN, NSC, NTRS, NOC, NCLH, NRG, NUE, NVDA, NVR, NXPI,
+  ORLY, OXY, ODFL, OMC, ON, OKE, ORCL, OTIS, PCAR, PKG, PLTR, PANW, PARA, PH, PAYX, PAYC, PYPL,
+  PNR, PEP, PFE, PCG, PM, PSX, PNW, PNC, POOL, PPG, PPL, PFG, PG, PGR, PLD, PRU, PEG, PTC, PSA,
+  PHM, PWR, QCOM, DGX, RL, RJF, RTX, O, REG, REGN, RF, RSG, RMD, RVTY, ROK, ROL, ROP, ROST, RCL,
+  SPGI, CRM, SBAC, SLB, STX, SRE, NOW, SHW, SPG, SWKS, SJM, SW, SNA, SOLV, SO, LUV, SWK, SBUX,
+  STT, STLD, STE, SYK, SMCI, SYF, SNPS, SYY, TMUS, TROW, TTWO, TPR, TRGP, TGT, TEL, TDY, TER,
+  TSLA, TXN, TPL, TXT, TMO, TJX, TKO, TSCO, TT, TDG, TRV, TRMB, TFC, TYL, TSN, USB, UBER, UDR,
+  ULTA, UNP, UAL, UPS, URI, UNH, UHS, VLO, VTR, VLTO, VRSN, VRSK, VZ, VRTX, VTRS, VICI, V, VST,
+  VMC, WRB, GWW, WAB, WBA, WMT, DIS, WBD, WM, WAT, WEC, WFC, WELL, WST, WDC, WY, WSM, WMB, WTW,
+  WDAY, WYNN, XEL, XYL, YUM, ZBRA, ZBH, ZTS, APP, HOOD, DKNG, TTD, WSO, EME, IBKR, XYZ, VRT,
+]
 
-# Sharia-certified ETFs. Only those also in approved_funds in config.yaml pass
-# outright, the rest show as needing a check by hand.
-funds: [IGDA.L, ISUS.L, ISDE.L, ISWD.L, SPUS, HLAL, UMMA, SPRE, SPSK, SPWO]
+nasdaq_and_us_extras: [
+  ASML, ARM, PDD, MELI, AZN, SHOP, TEAM, MDB, ZS, NET, SNOW, OKTA, HUBS, TWLO, ROKU, PINS, SNAP,
+  RBLX, U, DOCU, ZM, ESTC, MRVL, GFS, WOLF, LCID, RIVN, NIO, LI, XPEV, BIDU, JD, BABA, NTES,
+  TCOM, SE, GRAB, CPNG, SPOT, ONON, BIRK, CELH, ELF, DUOL, AFRM, SOFI, UPST, MSTR, RDDT, IONQ,
+  ALNY, BMRN, ARGX, INSM, NBIX, EXAS, ILMN, TOST, FERG, WING, CAVA, DECK, CROX, LNTH, MANH,
+]
+
+overseas_listed_in_us: [
+  TSM, NVO, SAP, TM, SONY, HMC, UL, BP, SHEL, RIO, BHP, VALE, TTE, EQNR, NVS, SNY, GSK, BTI,
+  DEO, HSBC, UBS, ING, SAN, BBVA, MUFG, SMFG, HDB, IBN, INFY, WIT, ABEV, BUD, PHG, ERIC, NOK,
+  STLA, RACE, LOGI, CHKP, CYBR, WIX, MNDY, NICE, TEVA, CCEP, MFG, ITUB, BSBR, PBR, E, SU, CNQ,
+  ENB, TRP, CP, CNI, RY, TD, BMO, BNS, CM, MFC, SLF, NTR, WCN, GOLD, AEM, WPM, FNV, TRI, QSR,
+]
+
+ftse100: [
+  AAF.L, AAL.L, ABF.L, ADM.L, AHT.L, ANTO.L, AUTO.L, AV.L, AZN.L, BA.L, BARC.L, BATS.L, BEZ.L,
+  BKG.L, BNZL.L, BP.L, BRBY.L, BT-A.L, CCH.L, CNA.L, CPG.L, CRDA.L, CTEC.L, DCC.L, DGE.L,
+  DPLM.L, EDV.L, ENT.L, EXPN.L, EZJ.L, FCIT.L, FRES.L, GAW.L, GLEN.L, GSK.L, HIK.L, HL.L,
+  HLMA.L, HLN.L, HSBA.L, HWDN.L, IAG.L, ICG.L, IHG.L, III.L, IMB.L, IMI.L, INF.L, ITRK.L,
+  JD.L, KGF.L, LAND.L, LGEN.L, LLOY.L, LMP.L, LSEG.L, MKS.L, MNDI.L, MNG.L, MRO.L, NG.L,
+  NWG.L, NXT.L, PCT.L, PHNX.L, PRU.L, PSH.L, PSN.L, PSON.L, REL.L, RIO.L, RKT.L, RMV.L, RR.L,
+  RTO.L, SBRY.L, SDR.L, SGE.L, SGRO.L, SHEL.L, SMIN.L, SMT.L, SN.L, SPX.L, SSE.L, STAN.L,
+  SVT.L, TSCO.L, TW.L, ULVR.L, UTG.L, UU.L, VOD.L, WEIR.L, WPP.L, WTB.L, ALW.L, BAB.L, BME.L,
+  GAMA.L, GRG.L, HSX.L, IGG.L, JMAT.L, OCDO.L, PAGE.L, RSW.L, SMDS.L, TATE.L, TRN.L, WISE.L,
+]
+
+# Sharia-certified ETFs and funds. Only those also in approved_funds in
+# config.yaml pass outright, the rest show as needing a check by hand.
+funds: [
+  IGDA.L, ISUS.L, ISDE.L, ISWD.L, HLAL.L, SPUS, SPSK, SPRE, SPTE, SPWO, HLAL, UMMA,
+  AMAGX, AMANX, AMDWX, AMAPX,
+]

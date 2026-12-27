@@ -1,7 +1,9 @@
 import {
   ApiError,
+  type ComparisonOut,
   type DiscoverOut,
   type PortfolioOut,
+  type PricePointOut,
   type ScreenOut,
   type StockDetailOut,
 } from './api'
@@ -11,7 +13,7 @@ export const IS_STATIC = import.meta.env.VITE_STATIC === '1'
 
 const DATA = `${import.meta.env.BASE_URL}demo-data/`
 const NOT_LISTED_HINT =
-  'The live demo covers the stocks on the Discover page. Run Clearsift on your own computer to check any ticker.'
+  'The live demo covers about 700 of the best-known stocks and Islamic funds. Run Clearsift on your own computer to check any ticker.'
 
 export interface DemoMeta {
   built_at: string
@@ -44,14 +46,24 @@ export async function staticDiscover(standard?: string, signal?: AbortSignal) {
   return body
 }
 
+interface StaticStock {
+  ticker: string
+  verdicts: Record<string, ComparisonOut>
+  prices: PricePointOut[]
+}
+
 /** One stock, if it's on the Discover list. */
-export async function staticStock(ticker: string, standard?: string, signal?: AbortSignal) {
-  const body = await file<StockDetailOut>(
-    `stocks/${encodeURIComponent(ticker)}-${standardOf(standard)}.json`,
-    signal,
-  )
-  if (body === null) throw new ApiError(`${ticker} isn't in the live demo`, NOT_LISTED_HINT, 404)
-  return body
+export async function staticStock(
+  ticker: string,
+  standard?: string,
+  signal?: AbortSignal,
+): Promise<StockDetailOut> {
+  const body = await file<StaticStock>(`stocks/${encodeURIComponent(ticker)}.json`, signal)
+  const verdict = body?.verdicts[standardOf(standard)]
+  if (body === null || verdict === undefined) {
+    throw new ApiError(`${ticker} isn't in the live demo`, NOT_LISTED_HINT, 404)
+  }
+  return { ticker: body.ticker, verdict, prices: body.prices }
 }
 
 /** Several stocks at once, built from the same files the stock page uses. */

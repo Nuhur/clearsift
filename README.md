@@ -31,7 +31,7 @@ Clearsift checks a stock's line of business and its balance sheet against Sharia
 
 ## What it does
 
-- **Discover:** popular stocks and Sharia-certified funds, grouped by sector and industry, showing only the ones that get through. Any other ticker can still be searched to see why it doesn't.
+- **Discover:** about 700 well-known stocks and Sharia-certified funds, grouped by sector and industry, showing only the ones that get through. Search any of them by name or ticker, halal or not, to see exactly why.
 - **Stock page:** a plain-English verdict, each rule drawn as a gate with its limit as a wall, a price chart, the purification figure, and how it does under the other two standards.
 - **Screener:** up to 20 tickers side by side, with a bar for every ratio. Sort them, compare all three standards at once, and share the link.
 - **Portfolio:** reads your Trading 212 holdings with a read-only key, screens each one and lists what needs a look. Amounts stay hidden until you switch them on.
@@ -300,7 +300,7 @@ Percentages and amounts always round up, so you never give less than you should.
 
 ## Discover list
 
-The Discover page screens the stocks and funds in `universe.yaml`, about 120 of them. Edit it to add or remove any. The first visit each day fetches fresh figures, which takes a minute or two, and the page fills in as it goes. After that it's instant.
+The Discover page screens the stocks and funds in `universe.yaml`: about 770 of them, covering the S&P 500, the Nasdaq 100, the FTSE 100, big overseas companies listed in the US, and Sharia-certified funds. Edit it to add or remove any. Running it yourself, the first visit each day fetches fresh figures for all of them, which can take ten minutes or so. The page fills in as it goes, and after that it's instant. On the live demo it's already done.
 
 ## Development
 

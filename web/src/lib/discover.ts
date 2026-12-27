@@ -87,11 +87,33 @@ export function industryCounts(rows: DiscoverRow[]): { industry: string; count: 
     .sort((a, b) => b.count - a.count || a.industry.localeCompare(b.industry))
 }
 
-/** The big sentence at the top, e.g. "29 of 37 popular stocks and funds get through." */
+/** The big sentence at the top, e.g. "29 of 37 well-known stocks and funds get through." */
 export function discoverHeadline(rows: DiscoverRow[]): string {
   const total = rows.length
   const through = rows.filter(getsThrough).length
   if (total === 0) return 'Nothing to show yet.'
-  if (through === total) return `All ${total} popular stocks and funds get through.`
-  return `${through} of ${total} popular stocks and funds get through.`
+  if (through === total) return `All ${total} well-known stocks and funds get through.`
+  return `${through} of ${total} well-known stocks and funds get through.`
+}
+
+/** Stocks whose ticker or name matches what's typed, ticker matches first. */
+export function searchRows(rows: DiscoverRow[], text: string, limit = 6): DiscoverRow[] {
+  const query = text.trim().toLowerCase()
+  if (query === '') return []
+  const score = (row: DiscoverRow) => {
+    const ticker = row.ticker.toLowerCase()
+    const name = row.name.toLowerCase()
+    if (ticker === query) return 0
+    if (ticker.startsWith(query)) return 1
+    if (name.startsWith(query)) return 2
+    // a word inside the name, e.g. "micro" for Advanced Micro Devices
+    if (name.split(/[\s,.&-]+/).some((word) => word.startsWith(query))) return 3
+    return null
+  }
+  return rows
+    .map((row) => ({ row, rank: score(row) }))
+    .filter((hit): hit is { row: DiscoverRow; rank: number } => hit.rank !== null)
+    .sort((a, b) => a.rank - b.rank || a.row.ticker.localeCompare(b.row.ticker))
+    .slice(0, limit)
+    .map((hit) => hit.row)
 }

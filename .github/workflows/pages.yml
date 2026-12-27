@@ -21,6 +21,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,6 +29,12 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: pip install -e ".[api]"
+      # keep yesterday's Yahoo figures, so only what's gone stale is fetched again
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: yahoo-${{ github.run_id }}
+          restore-keys: yahoo-
       - name: Screen the Discover list
         # if Yahoo Finance blocks the runner, fall back to the made-up figures
         # rather than publishing a page full of gaps

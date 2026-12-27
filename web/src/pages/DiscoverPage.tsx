@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { type ApiError, type DiscoverOut, getDiscover } from '../api'
 import { ApiErrorBox } from '../components/ApiView'
@@ -14,6 +14,7 @@ import {
   discoverRows,
   getsThrough,
   industryCounts,
+  searchRows,
   sectorGroups,
 } from '../lib/discover'
 import { industryWords } from '../lib/headline'
@@ -138,7 +139,7 @@ export function DiscoverPage() {
         <StandardSwitch value={asked ?? viewing} onChange={(s) => set({ standard: s })} />
       </div>
 
-      <TickerSearch />
+      <TickerSearch rows={rows} />
 
       {running && <Progress data={data} />}
 
@@ -197,20 +198,14 @@ export function DiscoverPage() {
 
       <div className="mt-8 space-y-12">
         {sectorGroups(listed).map((group) => (
-          <section key={group.sector} aria-labelledby={`sector-${group.sector}`}>
-            <h2
-              id={`sector-${group.sector}`}
-              className="mb-4 flex items-baseline gap-3 text-2xl font-extrabold tracking-[-0.02em]"
-            >
-              {group.sector}
-              <span className="text-base font-bold text-muted">{group.rows.length}</span>
-            </h2>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {group.rows.map((row) => (
-                <StockCard key={row.ticker} row={row} standard={viewing} />
-              ))}
-            </ul>
-          </section>
+          <SectorSection
+            key={group.sector}
+            sector={group.sector}
+            rows={group.rows}
+            standard={viewing}
+            // with one sector picked there's room for more before asking
+            pageSize={sector === null ? 9 : 36}
+          />
         ))}
         {data !== null && !running && listed.length === 0 && (
           <p className="text-muted">
@@ -223,42 +218,103 @@ export function DiscoverPage() {
   )
 }
 
-function TickerSearch() {
+function TickerSearch({ rows }: { rows: DiscoverRow[] }) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
+  const [active, setActive] = useState(0)
+  const [open, setOpen] = useState(false)
+  const hits = searchRows(rows, text)
   const ticker = typedTicker(text)
+  const go = (to: string) => {
+    setOpen(false)
+    navigate(`/stock/${encodeURIComponent(to)}`)
+  }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (ticker !== null) navigate(`/stock/${encodeURIComponent(ticker)}`)
+    const pick = open ? hits[active] : undefined
+    if (pick !== undefined) go(pick.ticker)
+    else if (ticker !== null) go(ticker)
   }
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (hits.length === 0) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setOpen(true)
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setActive((index) => (index + step + hits.length) % hits.length)
+    } else if (event.key === 'Escape') {
+      setOpen(false)
+    }
+  }
+  const showList = open && hits.length > 0
   return (
-    <form
-      role="search"
-      onSubmit={submit}
-      className={`${PANEL} mt-10 flex items-center gap-3 py-2 pr-2 pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lapis`}
-    >
-      <SearchIcon />
-      <label htmlFor="discover-search" className="sr-only">
-        Check any ticker
-      </label>
-      <input
-        id="discover-search"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        placeholder="Check any ticker, e.g. KO or BARC.L"
-        autoComplete="off"
-        autoCapitalize="characters"
-        spellCheck={false}
-        enterKeyHint="search"
-        className="h-12 min-w-0 flex-1 bg-transparent text-lg text-ink placeholder:text-muted focus:outline-none"
-      />
-      <button
-        type="submit"
-        disabled={ticker === null}
-        className="min-h-11 shrink-0 rounded-full bg-action px-5 font-bold text-white hover:brightness-110 disabled:opacity-50"
+    <form role="search" onSubmit={submit} className="relative mt-10">
+      <div
+        className={`${PANEL} flex items-center gap-3 py-2 pr-2 pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lapis`}
       >
-        Check it
-      </button>
+        <SearchIcon />
+        <label htmlFor="discover-search" className="sr-only">
+          Check any stock by ticker or name
+        </label>
+        <input
+          id="discover-search"
+          role="combobox"
+          aria-expanded={showList}
+          aria-controls="discover-hits"
+          aria-activedescendant={showList ? `hit-${hits[active]?.ticker}` : undefined}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value)
+            setActive(0)
+            setOpen(true)
+          }}
+          onKeyDown={onKeyDown}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          placeholder="Search a stock by name or ticker, halal or not"
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="search"
+          className="h-12 min-w-0 flex-1 bg-transparent text-lg text-ink placeholder:text-muted focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={ticker === null && hits.length === 0}
+          className="min-h-11 shrink-0 rounded-full bg-action px-5 font-bold text-white hover:brightness-110 disabled:opacity-50"
+        >
+          Check it
+        </button>
+      </div>
+      {showList && (
+        <ul
+          id="discover-hits"
+          role="listbox"
+          aria-label="Matching stocks"
+          className={`${PANEL} absolute inset-x-0 top-full z-20 mt-2 overflow-hidden p-2 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.35)]`}
+        >
+          {hits.map((row, index) => (
+            <li
+              key={row.ticker}
+              id={`hit-${row.ticker}`}
+              role="option"
+              aria-selected={index === active}
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseMove={() => setActive(index)}
+              onClick={() => go(row.ticker)}
+              className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-lg px-3 py-2 ${
+                index === active ? 'bg-track' : ''
+              }`}
+            >
+              <span className="min-w-0">
+                <span className="font-extrabold text-ink">{row.ticker}</span>{' '}
+                <span className="text-muted">{row.name}</span>
+              </span>
+              <span className={`shrink-0 text-sm font-bold ${WORD_STYLES[row.word]}`}>
+                {row.word}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </form>
   )
 }
@@ -278,9 +334,50 @@ function Progress({ data }: { data: DiscoverOut | null }) {
       <p className="mt-2 text-sm text-muted">
         {total === 0
           ? 'Getting the list ready'
-          : `Screened ${done} of ${total}. The first run each day takes a minute or two, after that it's instant.`}
+          : `Screened ${done} of ${total}. The first run each day fetches every stock, which can take ten minutes or so. They show up as they're done, and after that it's instant.`}
       </p>
     </div>
+  )
+}
+
+function SectorSection({
+  sector,
+  rows,
+  standard,
+  pageSize,
+}: {
+  sector: string
+  rows: DiscoverRow[]
+  standard: StandardName
+  pageSize: number
+}) {
+  const [shown, setShown] = useState(pageSize)
+  const visible = rows.slice(0, shown)
+  const left = rows.length - visible.length
+  return (
+    <section aria-labelledby={`sector-${sector}`}>
+      <h2
+        id={`sector-${sector}`}
+        className="mb-4 flex items-baseline gap-3 text-2xl font-extrabold tracking-[-0.02em]"
+      >
+        {sector}
+        <span className="text-base font-bold text-muted">{rows.length}</span>
+      </h2>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {visible.map((row) => (
+          <StockCard key={row.ticker} row={row} standard={standard} />
+        ))}
+      </ul>
+      {left > 0 && (
+        <button
+          type="button"
+          onClick={() => setShown((n) => n + pageSize * 4)}
+          className="mt-4 min-h-11 rounded-full border border-line bg-surface px-5 font-bold text-ink hover:border-line3"
+        >
+          Show {Math.min(left, pageSize * 4)} more in {sector}
+        </button>
+      )}
+    </section>
   )
 }
 

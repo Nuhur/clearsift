@@ -30,7 +30,7 @@ def _write(path: Path, body: Any) -> None:
     path.write_text(json.dumps(body, separators=(",", ":")), encoding="utf-8")
 
 
-def build(out: Path, demo: bool, universe: str) -> int:
+def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
     """Write every response the website needs as a JSON file, and return the exit code."""
     app = create_app(
         "config.yaml",
@@ -40,25 +40,40 @@ def build(out: Path, demo: bool, universe: str) -> int:
         get_prices=demo_server.fake_prices if demo else get_closes,
         universe_path=demo_server.demo_universe() if demo else universe,
         discover_in_background=False,
+        discover_workers=workers,
     )
     client = TestClient(app)
 
-    tickers: list[str] = []
-    for standard in STANDARDS:
-        body = client.get(f"/api/discover?standard={standard}").json()
-        _write(out / f"discover-{standard}.json", body)
-        tickers = [r["ticker"] for r in body["results"]]
-        missing = sum(1 for r in body["results"] if r.get("details", {}).get("no_data"))
-
-    if not demo and tickers and missing / len(tickers) > MAX_NO_DATA:
-        print(f"Yahoo Finance gave nothing for {missing} of {len(tickers)}, not publishing")
+    lists = {s: client.get(f"/api/discover?standard={s}").json() for s in STANDARDS}
+    results = lists[STANDARDS[0]]["results"]
+    # a ticker Yahoo knows nothing about is usually a typo or a delisting, not a real verdict
+    gaps = {r["ticker"] for r in results if r.get("kind") == "error" or r["details"]["no_data"]}
+    if not demo and results and len(gaps) / len(results) > MAX_NO_DATA:
+        print(f"Yahoo Finance gave nothing for {len(gaps)} of {len(results)}, not publishing")
         return TOO_MANY_GAPS
 
+    tickers = [r["ticker"] for r in results if r["ticker"] not in gaps]
+    for standard, body in lists.items():
+        body["results"] = [r for r in body["results"] if r["ticker"] not in gaps]
+        body["total"] = body["done"] = len(body["results"])
+        _write(out / f"discover-{standard}.json", body)
+
     for ticker in tickers:
+        verdicts: dict[str, Any] = {}
+        prices: list[Any] = []
         for standard in STANDARDS:
             response = client.get(f"/api/stocks/{ticker}?standard={standard}")
-            if response.status_code == 200:
-                _write(out / "stocks" / f"{ticker}-{standard}.json", response.json())
+            if response.status_code != 200:
+                continue
+            body = response.json()
+            verdicts[standard] = body["verdict"]
+            # the prices are the same whichever standard, so only keep them once
+            prices = body["prices"] or prices
+        if verdicts:
+            _write(
+                out / "stocks" / f"{ticker}.json",
+                {"ticker": ticker, "verdicts": verdicts, "prices": prices},
+            )
 
     _write(out / "portfolio.json", client.get("/api/portfolio?compare=true").json())
     _write(
@@ -67,9 +82,13 @@ def build(out: Path, demo: bool, universe: str) -> int:
     )
     _write(
         out / "meta.json",
-        {"built_at": datetime.now(UTC).isoformat(), "source": "demo" if demo else "yahoo"},
+        {
+            "built_at": datetime.now(UTC).isoformat(),
+            "source": "demo" if demo else "yahoo",
+            "count": len(tickers),
+        },
     )
-    print(f"Wrote data for {len(tickers)} stocks to {out}")
+    print(f"Wrote data for {len(tickers)} stocks to {out}, left out {len(gaps)} with no data")
     return 0
 
 
@@ -78,8 +97,9 @@ def main() -> int:
     parser.add_argument("--out", default="web/public/demo-data", help="folder to write into")
     parser.add_argument("--demo", action="store_true", help="use made-up figures, no internet")
     parser.add_argument("--universe", default="universe.yaml", help="the Discover list")
+    parser.add_argument("--workers", type=int, default=8, help="tickers to fetch at once")
     args = parser.parse_args()
-    return build(Path(args.out), args.demo, args.universe)
+    return build(Path(args.out), args.demo, args.universe, args.workers)
 
 
 if __name__ == "__main__":

@@ -10,12 +10,13 @@ from clearsift.discover import MAX_AGE, Discoverer, load_universe
 
 def test_load_universe_keeps_order_and_drops_repeats(tmp_path: Path) -> None:
     path = tmp_path / "universe.yaml"
-    path.write_text("tech: [aapl, MSFT]\nfunds: [SPUS, AAPL]\n")
+    path.write_text("tech: [aapl, MSFT, ON]\nfunds: [SPUS, AAPL]\n")
 
-    assert load_universe(path) == ["AAPL", "MSFT", "SPUS"]
+    # ON is a real ticker, so it must stay text rather than turn into true
+    assert load_universe(path) == ["AAPL", "MSFT", "ON", "SPUS"]
 
 
-@pytest.mark.parametrize("text", ["- AAPL\n", "tech: AAPL\n", "tech: [AAPL, 3]\n", "tech: [\n"])
+@pytest.mark.parametrize("text", ["- AAPL\n", "tech: AAPL\n", "tech: [AAPL, [X]]\n", "tech: [\n"])
 def test_load_universe_refuses_bad_files(tmp_path: Path, text: str) -> None:
     path = tmp_path / "universe.yaml"
     path.write_text(text)

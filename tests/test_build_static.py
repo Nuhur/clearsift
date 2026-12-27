@@ -28,7 +28,8 @@ def test_demo_build_writes_every_file_the_website_reads(
     for standard in ("aaoifi", "ftse", "msci"):
         body = json.loads((tmp_path / f"discover-{standard}.json").read_text())
         assert body["state"] == "done" and body["results"]
-    assert (tmp_path / "stocks" / "AAPL-aaoifi.json").is_file()
+    stock = json.loads((tmp_path / "stocks" / "AAPL.json").read_text())
+    assert set(stock["verdicts"]) == {"aaoifi", "ftse", "msci"} and stock["prices"]
     assert json.loads((tmp_path / "meta.json").read_text())["source"] == "demo"
     sample = json.loads((tmp_path / "portfolio.json").read_text())
     # amounts only ever go in the file the "Show amounts" switch asks for

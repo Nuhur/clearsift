@@ -35,6 +35,7 @@ from clearsift.config import ConfigError, Methodology, ScreeningConfig
 from clearsift.data.cache import get_financials
 from clearsift.data.models import CompanyFinancials
 from clearsift.data.prices import PricePoint, get_closes
+from clearsift.discover import WORKERS as DISCOVER_WORKERS
 from clearsift.discover import Discoverer, load_universe
 from clearsift.portfolio import (
     PositionSource,
@@ -99,6 +100,7 @@ def create_app(
     web_dir: str | Path | None = None,
     universe_path: str | Path = "universe.yaml",
     discover_in_background: bool = True,
+    discover_workers: int = DISCOVER_WORKERS,
 ) -> FastAPI:
     """Build the clearsift API, with the data sources passed in so tests can fake them."""
     app = FastAPI(
@@ -128,6 +130,7 @@ def create_app(
         load_tickers=lambda: load_universe(universe_path),
         screen=lambda ticker: compare_stock(ticker, load(), get=get),
         background=discover_in_background,
+        workers=discover_workers,
     )
 
     @app.get("/api/discover")
