@@ -36,9 +36,10 @@ jobs:
           key: yahoo-${{ github.run_id }}
           restore-keys: yahoo-
       - name: Screen the Discover list
-        # if Yahoo Finance blocks the runner, fall back to the made-up figures
-        # rather than publishing a page full of gaps
-        run: python scripts/build_static.py || python scripts/build_static.py --demo
+        # Yahoo throttles bursts, so the script backs off and retries, then keeps yesterday's
+        # figures for anything still missing
+        # if it gives up entirely the job fails and yesterday's site simply stays up
+        run: python scripts/build_static.py --previous https://nuhur.github.io/clearsift/demo-data/
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

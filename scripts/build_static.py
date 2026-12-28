@@ -5,6 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,9 +25,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 import demo_server  # noqa: E402
 
 STANDARDS = ("aaoifi", "ftse", "msci")
-# if Yahoo gave nothing for most of the list, it's blocking us, not telling us about stocks
+# if Yahoo gave nothing for most of the list even after retrying, don't publish at all
 MAX_NO_DATA = 0.5
 TOO_MANY_GAPS = 3
+# Yahoo throttles a burst of requests, so back off and try again a few times
+RETRY_WAITS = (5.0, 20.0, 60.0)
+# tickers retried together after the first pass, gently
+RETRY_BATCH = 10
 
 
 def _write(path: Path, body: Any) -> None:
@@ -31,7 +39,47 @@ def _write(path: Path, body: Any) -> None:
     path.write_text(json.dumps(body, separators=(",", ":")), encoding="utf-8")
 
 
-def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
+class Previous:
+    """Yesterday's published files, used for anything Yahoo won't give us today."""
+
+    def __init__(self, base_url: str | None) -> None:
+        self.base_url = base_url.rstrip("/") + "/" if base_url else None
+        self._lists: dict[str, dict[str, Any]] = {}
+
+    def _get(self, name: str) -> Any:
+        if self.base_url is None:
+            return None
+        try:
+            with urllib.request.urlopen(self.base_url + name, timeout=20) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            # no copy from yesterday just means nothing to fall back on
+            return None
+
+    def stock(self, ticker: str) -> dict[str, Any] | None:
+        body = self._get(f"stocks/{urllib.request.quote(ticker)}.json")
+        return body if isinstance(body, dict) else None
+
+    def entry(self, standard: str, ticker: str) -> dict[str, Any] | None:
+        if standard not in self._lists:
+            body = self._get(f"discover-{standard}.json")
+            results = body.get("results", []) if isinstance(body, dict) else []
+            self._lists[standard] = {r.get("ticker"): r for r in results if isinstance(r, dict)}
+        return self._lists[standard].get(ticker)
+
+
+def _is_gap(result: dict[str, Any]) -> bool:
+    return result.get("kind") == "error" or bool(result.get("details", {}).get("no_data"))
+
+
+def build(
+    out: Path,
+    demo: bool,
+    universe: str,
+    workers: int = 4,
+    previous_url: str | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
     """Write every response the website needs as a JSON file, and return the exit code."""
     app = create_app(
         "config.yaml",
@@ -46,11 +94,44 @@ def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
         discover_workers=workers,
     )
     client = TestClient(app)
+    previous = Previous(None if demo else previous_url)
 
     lists = {s: client.get(f"/api/discover?standard={s}").json() for s in STANDARDS}
+
+    # second go at the gaps, a few at a time with pauses, since most are Yahoo saying slow down
+    for wait in RETRY_WAITS:
+        gaps = [r["ticker"] for r in lists[STANDARDS[0]]["results"] if _is_gap(r)]
+        if not gaps or demo:
+            break
+        print(f"Retrying {len(gaps)} tickers Yahoo gave nothing for, after {wait:.0f}s")
+        sleep(wait)
+        for start in range(0, len(gaps), RETRY_BATCH):
+            batch = ",".join(gaps[start : start + RETRY_BATCH])
+            for standard in STANDARDS:
+                fresh = client.get(
+                    f"/api/screen?tickers={batch}&compare=true&standard={standard}"
+                ).json()["results"]
+                by_ticker = {r["ticker"]: r for r in fresh if not _is_gap(r)}
+                lists[standard]["results"] = [
+                    by_ticker.get(r["ticker"], r) for r in lists[standard]["results"]
+                ]
+            sleep(1.0)
+
+    # anything still missing keeps yesterday's result, if the site had one
+    kept: set[str] = set()
+    for standard in STANDARDS:
+        results = []
+        for result in lists[standard]["results"]:
+            if _is_gap(result):
+                older = previous.entry(standard, result["ticker"])
+                if older is not None and not _is_gap(older):
+                    result = older
+                    kept.add(result["ticker"])
+            results.append(result)
+        lists[standard]["results"] = results
+
     results = lists[STANDARDS[0]]["results"]
-    # a ticker Yahoo knows nothing about is usually a typo or a delisting, not a real verdict
-    gaps = {r["ticker"] for r in results if r.get("kind") == "error" or r["details"]["no_data"]}
+    gaps = {r["ticker"] for r in results if _is_gap(r)}
     if not demo and results and len(gaps) / len(results) > MAX_NO_DATA:
         print(f"Yahoo Finance gave nothing for {len(gaps)} of {len(results)}, not publishing")
         return TOO_MANY_GAPS
@@ -61,32 +142,21 @@ def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
         body["total"] = body["done"] = len(body["results"])
         _write(out / f"discover-{standard}.json", body)
 
+    patched = 0
     for ticker in tickers:
-        verdicts: dict[str, Any] = {}
-        prices: list[Any] = []
-        day: list[Any] = []
-        key_stats: Any = None
-        for standard in STANDARDS:
-            response = client.get(f"/api/stocks/{ticker}?standard={standard}")
-            if response.status_code != 200:
-                continue
-            body = response.json()
-            verdicts[standard] = body["verdict"]
-            # the prices are the same whichever standard, so only keep them once
-            prices = body["prices"] or prices
-            day = body["intraday"] or day
-            key_stats = body["stats"] or key_stats
-        if verdicts:
-            _write(
-                out / "stocks" / f"{ticker}.json",
-                {
-                    "ticker": ticker,
-                    "verdicts": verdicts,
-                    "prices": prices,
-                    "intraday": day,
-                    "stats": key_stats,
-                },
-            )
+        stock = _stock_file(client, ticker, demo, sleep)
+        if ticker in kept or not stock["prices"] or stock["stats"] is None:
+            older = previous.stock(ticker)
+            if older is not None:
+                if ticker in kept:
+                    # today's verdict couldn't be worked out, so yesterday's goes with its prices
+                    stock["verdicts"] = older.get("verdicts") or stock["verdicts"]
+                for key in ("prices", "intraday", "stats"):
+                    if not stock.get(key) and older.get(key):
+                        stock[key] = older[key]
+                patched += 1
+        if stock["verdicts"]:
+            _write(out / "stocks" / f"{ticker}.json", stock)
 
     _write(out / "portfolio.json", client.get("/api/portfolio?compare=true").json())
     _write(
@@ -101,8 +171,50 @@ def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
             "count": len(tickers),
         },
     )
-    print(f"Wrote data for {len(tickers)} stocks to {out}, left out {len(gaps)} with no data")
+    print(
+        f"Wrote data for {len(tickers)} stocks to {out}. Left out {len(gaps)} with no data, "
+        f"used yesterday's figures for {patched}."
+    )
     return 0
+
+
+def _stock_file(
+    client: TestClient, ticker: str, demo: bool, sleep: Callable[[float], None]
+) -> dict[str, Any]:
+    """One stock's verdicts under every standard, plus its prices and stats, retrying gaps."""
+    verdicts: dict[str, Any] = {}
+    prices: list[Any] = []
+    day: list[Any] = []
+    key_stats: Any = None
+    for standard in STANDARDS:
+        response = client.get(f"/api/stocks/{ticker}?standard={standard}")
+        if response.status_code != 200:
+            continue
+        body = response.json()
+        verdicts[standard] = body["verdict"]
+        # the prices are the same whichever standard, so only keep them once
+        prices = body["prices"] or prices
+        day = body["intraday"] or day
+        key_stats = body["stats"] or key_stats
+    # empty extras usually mean Yahoo throttled us, and empty results are never cached,
+    # so asking again after a pause fetches them fresh
+    for wait in () if demo else RETRY_WAITS[:2]:
+        if prices and key_stats is not None:
+            break
+        sleep(wait)
+        response = client.get(f"/api/stocks/{ticker}")
+        if response.status_code == 200:
+            body = response.json()
+            prices = prices or body["prices"]
+            day = day or body["intraday"]
+            key_stats = key_stats or body["stats"]
+    return {
+        "ticker": ticker,
+        "verdicts": verdicts,
+        "prices": prices,
+        "intraday": day,
+        "stats": key_stats,
+    }
 
 
 def main() -> int:
@@ -110,9 +222,14 @@ def main() -> int:
     parser.add_argument("--out", default="web/public/demo-data", help="folder to write into")
     parser.add_argument("--demo", action="store_true", help="use made-up figures, no internet")
     parser.add_argument("--universe", default="universe.yaml", help="the Discover list")
-    parser.add_argument("--workers", type=int, default=8, help="tickers to fetch at once")
+    parser.add_argument("--workers", type=int, default=4, help="tickers to fetch at once")
+    parser.add_argument(
+        "--previous",
+        default=None,
+        help="address of yesterday's published data, used for anything Yahoo won't give today",
+    )
     args = parser.parse_args()
-    return build(Path(args.out), args.demo, args.universe, args.workers)
+    return build(Path(args.out), args.demo, args.universe, args.workers, args.previous)
 
 
 if __name__ == "__main__":
