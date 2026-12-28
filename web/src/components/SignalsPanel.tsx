@@ -133,7 +133,7 @@ export function SignalsPanel({
       </div>
 
       {signals.length > 0 && (
-        <ul className="mt-3 grid gap-x-8 lg:grid-cols-2">
+        <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
           {signals.map((signal) => (
             <Row key={signal.name} signal={signal} />
           ))}

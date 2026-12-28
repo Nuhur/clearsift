@@ -135,11 +135,11 @@ export function KeyStats({ stats }: { stats: StatsOut }) {
       <h2 id="stats" className={PANEL_TITLE}>
         Key stats
       </h2>
-      <div className="mt-4 space-y-6">
+      <div className="mt-4 grid gap-8 lg:grid-cols-3">
         {groups.map((group) => (
           <div key={group.title}>
             <h3 className="mb-3 text-sm font-bold text-muted">{group.title}</h3>
-            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
               {group.rows.map((row) => (
                 <div key={row.label} className="min-w-0">
                   <dt className="text-sm text-body">{row.label}</dt>

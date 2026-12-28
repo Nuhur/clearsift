@@ -77,6 +77,11 @@
     scrollbar-gutter: stable;
   }
 
+  /* a jump to a section lands below the sticky header, not under it */
+  [id] {
+    scroll-margin-top: 5.5rem;
+  }
+
   body {
     background-color: var(--paper);
     color: var(--body);
@@ -103,6 +108,10 @@
     *::after {
       transition-property: color, background-color, border-color, fill, stroke;
       transition-duration: 0.2s;
+    }
+
+    html {
+      scroll-behavior: smooth;
     }
 
     .page-in {

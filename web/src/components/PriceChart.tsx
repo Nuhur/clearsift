@@ -136,7 +136,7 @@ export function PriceChart({
       role="img"
       aria-label={label}
       onMouseLeave={() => onHover(null)}
-      className="h-64 w-full sm:h-72"
+      className="h-64 w-full sm:h-80"
     />
   )
 }

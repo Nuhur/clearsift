@@ -10,6 +10,7 @@ import { SignalsPanel } from '../components/SignalsPanel'
 import { NewsPanel } from '../components/NewsPanel'
 import { TickerMark } from '../components/TickerMark'
 import { KeyStats, ValuePanel } from '../components/ValuePanel'
+import { AtAGlance } from '../components/AtAGlance'
 import { sectorOf } from '../lib/sectors'
 import { aboutLine, headline } from '../lib/headline'
 import { rememberTicker } from '../lib/palette'
@@ -92,12 +93,29 @@ function Result({ data }: { data: StockDetailOut }) {
         </div>
         <h1 className={`mt-3 ${HEADLINE}`}>{headline(data.ticker, verdict, standard)}</h1>
       </Top>
-      <div className="mt-10 space-y-6">
-        <PricePanel
+      <div className="mt-8">
+        <AtAGlance
+          verdict={verdict}
+          standard={standard}
+          stats={data.stats ?? null}
           prices={data.prices}
-          intraday={data.intraday ?? []}
-          previousClose={data.stats?.previous_close ?? null}
         />
+      </div>
+      <div className="mt-6 space-y-6">
+        <Columns>
+          <PricePanel
+            prices={data.prices}
+            intraday={data.intraday ?? []}
+            previousClose={data.stats?.previous_close ?? null}
+          />
+          {data.stats ? <ValuePanel stats={data.stats} /> : <PurificationPanel verdict={verdict} />}
+        </Columns>
+        <Columns>
+          {(data.stats || data.prices.length > 0) && (
+            <SignalsPanel stats={data.stats ?? null} prices={data.prices} verdict={verdict} />
+          )}
+          {data.news !== undefined && <NewsPanel news={data.news} ticker={data.ticker} />}
+        </Columns>
         <Columns>
           {/* keyed so a new result mounts afresh and the dots slide in again */}
           <SievePanel
@@ -107,7 +125,7 @@ function Result({ data }: { data: StockDetailOut }) {
             standard={standard}
           />
           <div className="space-y-6">
-            <PurificationPanel verdict={verdict} />
+            {data.stats && <PurificationPanel verdict={verdict} />}
             {others.length > 0 && (
               <section className={`${PANEL} p-5 sm:p-6`} aria-labelledby="others">
                 <h2 id="others" className={PANEL_TITLE}>
@@ -126,16 +144,7 @@ function Result({ data }: { data: StockDetailOut }) {
             )}
           </div>
         </Columns>
-        {(data.stats || data.prices.length > 0) && (
-          <SignalsPanel stats={data.stats ?? null} prices={data.prices} verdict={verdict} />
-        )}
-        {data.news !== undefined && <NewsPanel news={data.news} ticker={data.ticker} />}
-        {data.stats && (
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-            <KeyStats stats={data.stats} />
-            <ValuePanel stats={data.stats} />
-          </div>
-        )}
+        {data.stats && <KeyStats stats={data.stats} />}
       </div>
     </>
   )
@@ -154,27 +163,22 @@ function Loading({ ticker }: { ticker: string }) {
           <Block className="mt-4 h-11 w-[min(40rem,80vw)] sm:h-16" />
         </div>
       </Top>
-      <div aria-hidden="true" className="mt-10 space-y-6">
-        <div className={`${PANEL} p-5 sm:p-7`}>
-          <Block className="h-9 w-36" />
-          <Block className="mt-3 h-4 w-44" />
-          <Block className="mt-6 h-64 w-full sm:h-72" />
+      <div aria-hidden="true">
+        <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((tile) => (
+            <Block key={tile} className="h-28 w-full rounded-2xl" />
+          ))}
         </div>
-        <Columns>
-          <div className={`${PANEL} p-5 sm:p-7`}>
-            <Block className="h-6 w-72 max-w-full" />
-            <Block className="mt-3 h-4 w-full max-w-md" />
-            <div className="mt-8 space-y-7">
-              {[0, 1, 2, 3].map((row) => (
-                <Block key={row} className="h-8 w-full" />
-              ))}
+        <div className="mt-6">
+          <Columns>
+            <div className={`${PANEL} p-5 sm:p-7`}>
+              <Block className="h-9 w-36" />
+              <Block className="mt-3 h-4 w-44" />
+              <Block className="mt-6 h-64 w-full sm:h-80" />
             </div>
-          </div>
-          <div className="space-y-6">
-            <Block className="h-48 w-full rounded-2xl" />
-            <Block className="h-36 w-full rounded-2xl" />
-          </div>
-        </Columns>
+            <Block className="h-96 w-full rounded-2xl" />
+          </Columns>
+        </div>
       </div>
     </>
   )

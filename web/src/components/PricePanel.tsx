@@ -109,7 +109,7 @@ export function PricePanel({
         </div>
       </div>
       <div className="mt-5">
-        <Suspense fallback={<Block className="h-64 w-full sm:h-72" />}>
+        <Suspense fallback={<Block className="h-64 w-full sm:h-80" />}>
           <PriceChart
             points={points}
             intraday={range === '1D'}
