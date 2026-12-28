@@ -28,6 +28,7 @@ from clearsift.api.schemas import (
     comparison_out,
     holding_out,
     intraday_out,
+    news_out,
     prices_out,
     stats_out,
     verdict_out,
@@ -36,6 +37,7 @@ from clearsift.cards import load_screening_config, parse_tickers
 from clearsift.config import ConfigError, Methodology, ScreeningConfig
 from clearsift.data.cache import get_financials
 from clearsift.data.models import CompanyFinancials
+from clearsift.data.news import NewsItem, get_news
 from clearsift.data.prices import IntradayPoint, PricePoint, get_closes, get_intraday
 from clearsift.data.stats import StockStats, get_stats
 from clearsift.discover import WORKERS as DISCOVER_WORKERS
@@ -102,6 +104,7 @@ def create_app(
     get_prices: Callable[..., list[PricePoint]] = get_closes,
     get_day: Callable[..., list[IntradayPoint]] = get_intraday,
     get_key_stats: Callable[..., StockStats | None] = get_stats,
+    get_headlines: Callable[..., list[NewsItem]] = get_news,
     web_dir: str | Path | None = None,
     universe_path: str | Path = "universe.yaml",
     discover_in_background: bool = True,
@@ -223,12 +226,18 @@ def create_app(
         except Exception:
             logger.exception("couldn't load stats for %s", cleaned)
             key_stats = None
+        try:
+            headlines = get_headlines(cleaned, refresh=refresh)
+        except Exception:
+            logger.exception("couldn't load news for %s", cleaned)
+            headlines = []
         return StockDetailOut(
             ticker=cleaned,
             verdict=verdict,
             prices=prices_out(prices),
             intraday=intraday_out(day),
             stats=stats_out(key_stats),
+            news=news_out(headlines),
         )
 
     @app.get("/api/portfolio")

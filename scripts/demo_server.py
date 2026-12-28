@@ -386,6 +386,8 @@ def main() -> None:
         get_prices=fake_prices,
         get_day=fake_intraday,
         get_key_stats=fake_stats,
+        # made-up headlines about real companies would mislead, so the demo shows none
+        get_headlines=lambda ticker, **kwargs: [],
         web_dir=web_dir,
         universe_path=demo_universe(),
     )

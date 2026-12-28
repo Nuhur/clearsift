@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from clearsift.cards import Colour, comparison_card, stock_card
+from clearsift.data.news import NewsItem
 from clearsift.data.prices import IntradayPoint, PricePoint
 from clearsift.data.stats import StockStats
 from clearsift.portfolio import NOT_CONVERTED, Holding
@@ -165,6 +166,14 @@ class StatsOut(BaseModel):
     recommendation: str | None
 
 
+class NewsItemOut(BaseModel):
+    title: str
+    url: str
+    publisher: str | None
+    published: dt.datetime | None
+    summary: str | None
+
+
 class StockDetailOut(BaseModel):
     ticker: str
     verdict: ComparisonOut
@@ -174,6 +183,8 @@ class StockDetailOut(BaseModel):
     intraday: list[IntradayPointOut] = []
     # None when yfinance had nothing, so the page leaves the stats out
     stats: StatsOut | None = None
+    # the latest headlines, newest first
+    news: list[NewsItemOut] = []
 
 
 class HoldingValuesOut(BaseModel):
@@ -305,6 +316,11 @@ def comparison_out(verdicts: list[StockVerdict], chosen: str) -> ComparisonOut:
 def intraday_out(points: Sequence[IntradayPoint]) -> list[IntradayPointOut]:
     """Turn intraday prices into their response models."""
     return [IntradayPointOut(time=int(p.time.timestamp()), price=p.price) for p in points]
+
+
+def news_out(items: Sequence[NewsItem]) -> list[NewsItemOut]:
+    """Turn headlines into their response models."""
+    return [NewsItemOut(**asdict(item)) for item in items]
 
 
 def stats_out(stats: StockStats | None) -> StatsOut | None:

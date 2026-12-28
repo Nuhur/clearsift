@@ -138,6 +138,7 @@ def _client(tmp_path: Path, make_client: Any, get: Any = None) -> TestClient:
         make_client=make_client,
         get_day=lambda t, **k: [],
         get_key_stats=_quiet,
+        get_headlines=lambda t, **k: [],
     )
     return TestClient(app, raise_server_exceptions=False)
 

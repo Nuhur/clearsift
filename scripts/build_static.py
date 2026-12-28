@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from clearsift.api.app import create_app
 from clearsift.data.cache import get_financials
+from clearsift.data.news import get_news
 from clearsift.data.prices import get_closes, get_intraday
 from clearsift.data.stats import get_stats
 
@@ -89,6 +90,8 @@ def build(
         get_prices=demo_server.fake_prices if demo else get_closes,
         get_day=demo_server.fake_intraday if demo else get_intraday,
         get_key_stats=demo_server.fake_stats if demo else get_stats,
+        # made-up headlines about real companies would mislead, so the demo has none
+        get_headlines=(lambda ticker, **kwargs: []) if demo else get_news,
         universe_path=demo_server.demo_universe() if demo else universe,
         discover_in_background=False,
         discover_workers=workers,
@@ -186,6 +189,7 @@ def _stock_file(
     prices: list[Any] = []
     day: list[Any] = []
     key_stats: Any = None
+    headlines: list[Any] = []
     for standard in STANDARDS:
         response = client.get(f"/api/stocks/{ticker}?standard={standard}")
         if response.status_code != 200:
@@ -196,6 +200,7 @@ def _stock_file(
         prices = body["prices"] or prices
         day = body["intraday"] or day
         key_stats = body["stats"] or key_stats
+        headlines = body["news"] or headlines
     # empty extras usually mean Yahoo throttled us, and empty results are never cached,
     # so asking again after a pause fetches them fresh
     for wait in () if demo else RETRY_WAITS[:2]:
@@ -214,6 +219,7 @@ def _stock_file(
         "prices": prices,
         "intraday": day,
         "stats": key_stats,
+        "news": headlines,
     }
 
 

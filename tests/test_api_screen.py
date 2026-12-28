@@ -27,6 +27,7 @@ from clearsift.api.schemas import (
 from clearsift.cli import BUSINESS_WARNING, INTEREST_WARNING
 from clearsift.config import load_config
 from clearsift.data.models import CompanyFinancials
+from clearsift.data.news import NewsItem
 from clearsift.data.prices import IntradayPoint, PricePoint
 from clearsift.data.stats import StockStats
 from clearsift.screening.business import RatioCheck, RatioValue
@@ -151,6 +152,7 @@ def _write(tmp_path: Path, data: dict[str, Any]) -> Path:
 
 
 DAY = [IntradayPoint(datetime(2026, 6, 1, 13, 30, tzinfo=UTC), 100.0)]
+NEWS = [NewsItem("Microsoft lifts forecast", "https://example.com/msft", "Reuters", None, None)]
 STATS = StockStats(price=100.0, trailing_pe=25.0, target_mean=120.0, analysts=10)
 
 
@@ -167,6 +169,7 @@ def _client(
         get_prices=prices or FakePrices(PRICES),
         get_day=lambda ticker, **kwargs: DAY,
         get_key_stats=lambda ticker, **kwargs: STATS,
+        get_headlines=lambda ticker, **kwargs: NEWS,
     )
     # so a crash comes back as a response we can check, like it would in the browser
     return TestClient(app, raise_server_exceptions=False)
@@ -834,6 +837,7 @@ def test_stock_includes_the_day_and_key_stats(client: TestClient) -> None:
     assert body["intraday"] == [{"time": 1780320600, "price": 100.0}]
     assert body["stats"]["trailing_pe"] == 25.0
     assert body["stats"]["target_mean"] == 120.0
+    assert body["news"][0]["title"] == "Microsoft lifts forecast"
 
 
 def test_broken_extras_do_not_hide_the_verdict(tmp_path: Path) -> None:
@@ -847,8 +851,9 @@ def test_broken_extras_do_not_hide_the_verdict(tmp_path: Path) -> None:
         get_prices=FakePrices(PRICES),
         get_day=broken,
         get_key_stats=broken,
+        get_headlines=broken,
     )
     body = TestClient(app).get("/api/stocks/MSFT").json()
 
     assert body["verdict"]["ticker"] == "MSFT"
-    assert body["intraday"] == [] and body["stats"] is None
+    assert body["intraday"] == [] and body["stats"] is None and body["news"] == []

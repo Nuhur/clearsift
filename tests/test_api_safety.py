@@ -32,6 +32,7 @@ def app(tmp_path: Path) -> Any:
         make_client=no_client,
         get_day=lambda t, **k: [],
         get_key_stats=_quiet,
+        get_headlines=lambda t, **k: [],
     )
 
 

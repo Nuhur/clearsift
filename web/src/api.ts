@@ -155,6 +155,15 @@ export interface StatsOut {
   recommendation: string | null
 }
 
+export interface NewsItemOut {
+  title: string
+  url: string
+  publisher: string | null
+  // ISO time in UTC
+  published: string | null
+  summary: string | null
+}
+
 export interface StockDetailOut {
   ticker: string
   verdict: ComparisonOut
@@ -162,6 +171,7 @@ export interface StockDetailOut {
   // older servers and website files may leave these out
   intraday?: IntradayPointOut[]
   stats?: StatsOut | null
+  news?: NewsItemOut[]
 }
 
 export interface HoldingValuesOut {

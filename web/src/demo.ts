@@ -4,6 +4,7 @@ import {
   type DiscoverOut,
   type PortfolioOut,
   type IntradayPointOut,
+  type NewsItemOut,
   type PricePointOut,
   type StatsOut,
   type ScreenOut,
@@ -54,6 +55,7 @@ interface StaticStock {
   prices: PricePointOut[]
   intraday?: IntradayPointOut[]
   stats?: StatsOut | null
+  news?: NewsItemOut[]
 }
 
 /** One stock, if it's on the Discover list. */
@@ -73,6 +75,7 @@ export async function staticStock(
     prices: body.prices,
     intraday: body.intraday ?? [],
     stats: body.stats ?? null,
+    news: body.news ?? [],
   }
 }
 
