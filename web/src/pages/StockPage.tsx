@@ -6,6 +6,7 @@ import { Block, HEADLINE, PANEL, PANEL_TITLE } from '../components/Block'
 import { PricePanel } from '../components/PricePanel'
 import { PurificationPanel } from '../components/PurificationPanel'
 import { SievePanel } from '../components/SievePanel'
+import { SignalsPanel } from '../components/SignalsPanel'
 import { TickerMark } from '../components/TickerMark'
 import { KeyStats, ValuePanel } from '../components/ValuePanel'
 import { sectorOf } from '../lib/sectors'
@@ -124,6 +125,9 @@ function Result({ data }: { data: StockDetailOut }) {
             )}
           </div>
         </Columns>
+        {(data.stats || data.prices.length > 0) && (
+          <SignalsPanel stats={data.stats ?? null} prices={data.prices} verdict={verdict} />
+        )}
         {data.stats && (
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
             <KeyStats stats={data.stats} />

@@ -14,7 +14,7 @@ import uvicorn
 
 from clearsift.api.app import HOST, PORT, WEB_DIR, create_app
 from clearsift.data.models import CompanyFinancials
-from clearsift.data.prices import IntradayPoint, PricePoint
+from clearsift.data.prices import IntradayPoint, PricePoint, thin_closes
 from clearsift.data.stats import StockStats
 from clearsift.t212.models import Position
 
@@ -296,14 +296,17 @@ def fake_prices(ticker: str, **kwargs: Any) -> list[PricePoint]:
     if end is None:
         return []
     rng = random.Random(ticker)
-    days = [date.today() - timedelta(days=n) for n in range(365, -1, -1)]
+    # eight years, so the 5Y and Max views have something to show
+    days = [date.today() - timedelta(days=n) for n in range(365 * 8, -1, -1)]
     days = [d for d in days if d.weekday() < 5]
     walk = [0.0]
     for _ in days[1:]:
         walk.append(walk[-1] + rng.gauss(0.0009, 0.016))
     # shift the walk so it finishes on the price above
     shift = math.log(end) - walk[-1]
-    return [PricePoint(d, round(math.exp(w + shift), 2)) for d, w in zip(days, walk, strict=True)]
+    points = [PricePoint(d, round(math.exp(w + shift), 2)) for d, w in zip(days, walk, strict=True)]
+    # thinned the same way real prices are, monthly before the last five years
+    return thin_closes(points)
 
 
 def fake_intraday(ticker: str, **kwargs: Any) -> list[IntradayPoint]:
