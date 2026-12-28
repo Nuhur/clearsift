@@ -27,14 +27,17 @@ from clearsift.api.schemas import (
     TickerError,
     comparison_out,
     holding_out,
+    intraday_out,
     prices_out,
+    stats_out,
     verdict_out,
 )
 from clearsift.cards import load_screening_config, parse_tickers
 from clearsift.config import ConfigError, Methodology, ScreeningConfig
 from clearsift.data.cache import get_financials
 from clearsift.data.models import CompanyFinancials
-from clearsift.data.prices import PricePoint, get_closes
+from clearsift.data.prices import IntradayPoint, PricePoint, get_closes, get_intraday
+from clearsift.data.stats import StockStats, get_stats
 from clearsift.discover import WORKERS as DISCOVER_WORKERS
 from clearsift.discover import Discoverer, load_universe
 from clearsift.portfolio import (
@@ -97,6 +100,8 @@ def create_app(
     get: Callable[..., CompanyFinancials] = get_financials,
     make_client: Callable[[], PositionSource] = T212Client.from_env,
     get_prices: Callable[..., list[PricePoint]] = get_closes,
+    get_day: Callable[..., list[IntradayPoint]] = get_intraday,
+    get_key_stats: Callable[..., StockStats | None] = get_stats,
     web_dir: str | Path | None = None,
     universe_path: str | Path = "universe.yaml",
     discover_in_background: bool = True,
@@ -207,7 +212,24 @@ def create_app(
             # the chart is a nice extra, so a broken price cache shouldn't hide the verdict
             logger.exception("couldn't load prices for %s", cleaned)
             prices = []
-        return StockDetailOut(ticker=cleaned, verdict=verdict, prices=prices_out(prices))
+        # the day's chart and the stats are extras too, so each one can fail on its own
+        try:
+            day = get_day(cleaned, refresh=refresh)
+        except Exception:
+            logger.exception("couldn't load today's prices for %s", cleaned)
+            day = []
+        try:
+            key_stats = get_key_stats(cleaned, refresh=refresh)
+        except Exception:
+            logger.exception("couldn't load stats for %s", cleaned)
+            key_stats = None
+        return StockDetailOut(
+            ticker=cleaned,
+            verdict=verdict,
+            prices=prices_out(prices),
+            intraday=intraday_out(day),
+            stats=stats_out(key_stats),
+        )
 
     @app.get("/api/portfolio")
     def portfolio(

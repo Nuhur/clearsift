@@ -1,6 +1,6 @@
 import copy
 import logging
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,8 @@ from clearsift.api.schemas import (
 from clearsift.cli import BUSINESS_WARNING, INTEREST_WARNING
 from clearsift.config import load_config
 from clearsift.data.models import CompanyFinancials
-from clearsift.data.prices import PricePoint
+from clearsift.data.prices import IntradayPoint, PricePoint
+from clearsift.data.stats import StockStats
 from clearsift.screening.business import RatioCheck, RatioValue
 from clearsift.screening.screen import compare_stock, screen_stock
 
@@ -149,6 +150,10 @@ def _write(tmp_path: Path, data: dict[str, Any]) -> Path:
     return path
 
 
+DAY = [IntradayPoint(datetime(2026, 6, 1, 13, 30, tzinfo=UTC), 100.0)]
+STATS = StockStats(price=100.0, trailing_pe=25.0, target_mean=120.0, analysts=10)
+
+
 def _client(
     tmp_path: Path,
     get: Any = None,
@@ -160,6 +165,8 @@ def _client(
         get=get or FakeGet(DATA),
         make_client=no_client,
         get_prices=prices or FakePrices(PRICES),
+        get_day=lambda ticker, **kwargs: DAY,
+        get_key_stats=lambda ticker, **kwargs: STATS,
     )
     # so a crash comes back as a response we can check, like it would in the browser
     return TestClient(app, raise_server_exceptions=False)
@@ -819,3 +826,29 @@ def test_stock_detail_crash_still_gives_the_generic_message(tmp_path: Path) -> N
     assert response.status_code == 500
     assert response.json() == {"message": GENERIC_ERROR}
     assert "secret-key-123" not in response.text
+
+
+def test_stock_includes_the_day_and_key_stats(client: TestClient) -> None:
+    body = client.get("/api/stocks/MSFT").json()
+
+    assert body["intraday"] == [{"time": 1780320600, "price": 100.0}]
+    assert body["stats"]["trailing_pe"] == 25.0
+    assert body["stats"]["target_mean"] == 120.0
+
+
+def test_broken_extras_do_not_hide_the_verdict(tmp_path: Path) -> None:
+    def broken(ticker: str, **kwargs: Any) -> Any:
+        raise RuntimeError("down")
+
+    app = create_app(
+        _write(tmp_path, CONFIG),
+        get=FakeGet(DATA),
+        make_client=no_client,
+        get_prices=FakePrices(PRICES),
+        get_day=broken,
+        get_key_stats=broken,
+    )
+    body = TestClient(app).get("/api/stocks/MSFT").json()
+
+    assert body["verdict"]["ticker"] == "MSFT"
+    assert body["intraday"] == [] and body["stats"] is None

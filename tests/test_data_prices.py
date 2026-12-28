@@ -9,11 +9,15 @@ import pytest
 
 from clearsift.data import prices
 from clearsift.data.prices import (
+    IntradayPoint,
     PricePoint,
     fetch_closes,
+    fetch_intraday,
     get_closes,
+    get_intraday,
     load_closes,
     save_closes,
+    thin_closes,
 )
 
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -64,7 +68,7 @@ def test_fetch_closes_oldest_first(monkeypatch: pytest.MonkeyPatch) -> None:
     _use(monkeypatch, fake)
 
     assert fetch_closes("AAPL") == POINTS
-    assert fake.calls == [{"period": "1y", "interval": "1d", "auto_adjust": False}]
+    assert fake.calls == [{"period": "max", "interval": "1d", "auto_adjust": False}]
 
 
 def test_fetch_closes_drops_bad_prices(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,3 +226,69 @@ def test_get_does_not_cache_nothing(tmp_path: Path) -> None:
 
     assert get_closes("AAPL", db_path=db, fetch=fetch, now=NOW) == []
     assert load_closes("AAPL", db_path=db, now=NOW) is None
+
+
+# thin_closes
+
+
+def test_thin_closes_keeps_recent_days_and_one_close_a_month_before() -> None:
+    old = [PricePoint(date(2015, 3, d), float(d)) for d in (2, 3, 31)]
+    old += [PricePoint(date(2015, 4, 1), 50.0)]
+    recent = [PricePoint(date(2026, 6, 1), 90.0), PricePoint(date(2026, 6, 2), 91.0)]
+
+    thinned = thin_closes(old + recent)
+
+    # the last close of March 2015, the only one of April, then every recent day
+    assert thinned == [old[2], old[3], *recent]
+
+
+def test_thin_closes_on_29_february() -> None:
+    points = [PricePoint(date(2020, 2, 27), 1.0), PricePoint(date(2028, 2, 29), 2.0)]
+
+    assert thin_closes(points) == points
+
+
+def test_thin_closes_empty() -> None:
+    assert thin_closes([]) == []
+
+
+# intraday
+
+
+def test_fetch_intraday_converts_to_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    index = pd.DatetimeIndex(
+        [
+            pd.Timestamp("2026-06-01 09:30", tz="America/New_York"),
+            pd.Timestamp("2026-06-01 09:35", tz="America/New_York"),
+        ]
+    )
+    fake = FakeTicker(pd.DataFrame({"Close": [100.0, -1.0]}, index=index))
+    _use(monkeypatch, fake)
+
+    points = fetch_intraday("AAPL")
+
+    # the bad price is dropped, the good one is moved to UTC
+    assert points == [IntradayPoint(datetime(2026, 6, 1, 13, 30, tzinfo=UTC), 100.0)]
+    assert fake.calls == [{"period": "1d", "interval": "5m", "auto_adjust": False}]
+
+
+def test_fetch_intraday_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use(monkeypatch, FakeTicker(error=RuntimeError("down")))
+
+    assert fetch_intraday("AAPL") == []
+
+
+def test_get_intraday_caches_briefly(tmp_path: Path) -> None:
+    db = tmp_path / "prices.db"
+    point = [IntradayPoint(datetime(2026, 6, 1, 13, 30, tzinfo=UTC), 100.0)]
+    calls: list[str] = []
+
+    def fetch(ticker: str) -> list[IntradayPoint]:
+        calls.append(ticker)
+        return point
+
+    assert get_intraday("AAPL", db_path=db, fetch=fetch, now=NOW) == point
+    assert get_intraday("AAPL", db_path=db, fetch=fetch, now=NOW + timedelta(minutes=5)) == point
+    assert len(calls) == 1
+    get_intraday("AAPL", db_path=db, fetch=fetch, now=NOW + timedelta(minutes=20))
+    assert len(calls) == 2

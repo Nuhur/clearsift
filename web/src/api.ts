@@ -119,10 +119,49 @@ export interface PricePointOut {
   close: number
 }
 
+export interface IntradayPointOut {
+  // seconds since 1970, UTC
+  time: number
+  price: number
+}
+
+export interface StatsOut {
+  currency: string | null
+  price: number | null
+  previous_close: number | null
+  market_cap: number | null
+  trailing_pe: number | null
+  forward_pe: number | null
+  peg: number | null
+  price_to_book: number | null
+  price_to_sales: number | null
+  ev_to_ebitda: number | null
+  // fractions, e.g. 0.012 for 1.2%
+  dividend_yield: number | null
+  profit_margin: number | null
+  revenue_growth: number | null
+  earnings_growth: number | null
+  return_on_equity: number | null
+  eps: number | null
+  forward_eps: number | null
+  book_value: number | null
+  beta: number | null
+  week52_low: number | null
+  week52_high: number | null
+  target_mean: number | null
+  target_low: number | null
+  target_high: number | null
+  analysts: number | null
+  recommendation: string | null
+}
+
 export interface StockDetailOut {
   ticker: string
   verdict: ComparisonOut
   prices: PricePointOut[]
+  // older servers and website files may leave these out
+  intraday?: IntradayPointOut[]
+  stats?: StatsOut | null
 }
 
 export interface HoldingValuesOut {

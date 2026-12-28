@@ -7,6 +7,7 @@ import { PricePanel } from '../components/PricePanel'
 import { PurificationPanel } from '../components/PurificationPanel'
 import { SievePanel } from '../components/SievePanel'
 import { TickerMark } from '../components/TickerMark'
+import { KeyStats, ValuePanel } from '../components/ValuePanel'
 import { sectorOf } from '../lib/sectors'
 import { aboutLine, headline } from '../lib/headline'
 import { rememberTicker } from '../lib/palette'
@@ -90,7 +91,11 @@ function Result({ data }: { data: StockDetailOut }) {
         <h1 className={`mt-3 ${HEADLINE}`}>{headline(data.ticker, verdict, standard)}</h1>
       </Top>
       <div className="mt-10 space-y-6">
-        <PricePanel prices={data.prices} />
+        <PricePanel
+          prices={data.prices}
+          intraday={data.intraday ?? []}
+          previousClose={data.stats?.previous_close ?? null}
+        />
         <Columns>
           {/* keyed so a new result mounts afresh and the dots slide in again */}
           <SievePanel
@@ -119,6 +124,12 @@ function Result({ data }: { data: StockDetailOut }) {
             )}
           </div>
         </Columns>
+        {data.stats && (
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+            <KeyStats stats={data.stats} />
+            <ValuePanel stats={data.stats} />
+          </div>
+        )}
       </div>
     </>
   )

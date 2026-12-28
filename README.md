@@ -32,7 +32,8 @@ Clearsift checks a stock's line of business and its balance sheet against Sharia
 ## What it does
 
 - **Discover:** about 700 well-known stocks and Sharia-certified funds, grouped by sector and industry, showing only the ones that get through. Search any of them by name or ticker, halal or not, to see exactly why.
-- **Stock page:** a plain-English verdict, each rule drawn as a gate with its limit as a wall, a price chart, the purification figure, and how it does under the other two standards.
+- **Stock page:** a plain-English verdict, each rule drawn as a gate with its limit as a wall, a price chart from today's 5-minute moves out to its whole history, the purification figure, and how it does under the other two standards.
+- **Key stats and fair value:** P/E, forward P/E, PEG, price to book and sales, margins, growth, dividend yield and beta, each with a line on what it means. Next to them, the analysts' average price target and range, the Graham number, and where the price sits in its 52-week range. These are estimates to inform a decision, not advice.
 - **Screener:** up to 20 tickers side by side, with a bar for every ratio. Sort them, compare all three standards at once, and share the link.
 - **Portfolio:** reads your Trading 212 holdings with a read-only key, screens each one and lists what needs a look. Amounts stay hidden until you switch them on.
 - **Command line:** everything above, as `clearsift screen` and `clearsift portfolio`, with exit codes for scripts.

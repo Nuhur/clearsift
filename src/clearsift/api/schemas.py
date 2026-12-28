@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
+from dataclasses import asdict
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from clearsift.cards import Colour, comparison_card, stock_card
-from clearsift.data.prices import PricePoint
+from clearsift.data.prices import IntradayPoint, PricePoint
+from clearsift.data.stats import StockStats
 from clearsift.portfolio import NOT_CONVERTED, Holding
 from clearsift.screening.business import Base, Outcome, RatioCheck, RatioValue, Status
 from clearsift.screening.purification import purification_ratio
@@ -128,11 +130,50 @@ class PricePointOut(BaseModel):
     close: float
 
 
+class IntradayPointOut(BaseModel):
+    # seconds since 1970 in UTC, which is what the chart wants
+    time: int
+    price: float
+
+
+class StatsOut(BaseModel):
+    currency: str | None
+    price: float | None
+    previous_close: float | None
+    market_cap: float | None
+    trailing_pe: float | None
+    forward_pe: float | None
+    peg: float | None
+    price_to_book: float | None
+    price_to_sales: float | None
+    ev_to_ebitda: float | None
+    dividend_yield: float | None
+    profit_margin: float | None
+    revenue_growth: float | None
+    earnings_growth: float | None
+    return_on_equity: float | None
+    eps: float | None
+    forward_eps: float | None
+    book_value: float | None
+    beta: float | None
+    week52_low: float | None
+    week52_high: float | None
+    target_mean: float | None
+    target_low: float | None
+    target_high: float | None
+    analysts: int | None
+    recommendation: str | None
+
+
 class StockDetailOut(BaseModel):
     ticker: str
     verdict: ComparisonOut
     # empty when yfinance had nothing, so the page just leaves the chart out
     prices: list[PricePointOut]
+    # today's prices every 5 minutes, or the last trading day's
+    intraday: list[IntradayPointOut] = []
+    # None when yfinance had nothing, so the page leaves the stats out
+    stats: StatsOut | None = None
 
 
 class HoldingValuesOut(BaseModel):
@@ -259,6 +300,16 @@ def comparison_out(verdicts: list[StockVerdict], chosen: str) -> ComparisonOut:
         ],
         summary=card.summary,
     )
+
+
+def intraday_out(points: Sequence[IntradayPoint]) -> list[IntradayPointOut]:
+    """Turn intraday prices into their response models."""
+    return [IntradayPointOut(time=int(p.time.timestamp()), price=p.price) for p in points]
+
+
+def stats_out(stats: StockStats | None) -> StatsOut | None:
+    """Turn a stock's key numbers into their response model."""
+    return None if stats is None else StatsOut(**asdict(stats))
 
 
 def prices_out(points: Sequence[PricePoint]) -> list[PricePointOut]:

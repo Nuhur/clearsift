@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { changeText, priceChange, priceSummary, priceText, pricesInRange } from './prices'
+import {
+  changeText,
+  chartPoints,
+  pointChange,
+  priceChange,
+  priceSummary,
+  priceText,
+  pricesInRange,
+  rangeAvailable,
+} from './prices'
 
 describe('priceSummary', () => {
   it('names the first and last close', () => {
@@ -66,5 +75,48 @@ describe('changeText', () => {
 describe('priceText', () => {
   it('uses two places and thousands separators', () => {
     expect(priceText(1234.5)).toBe('1,234.50')
+  })
+})
+
+describe('day view and longer ranges', () => {
+  const daily = [
+    { date: '2019-01-31', close: 10 },
+    { date: '2024-01-02', close: 20 },
+    { date: '2026-11-06', close: 30 },
+  ]
+  const day = [
+    { time: 1780320600, price: 100 },
+    { time: 1780320900, price: 101 },
+  ]
+
+  it('draws the day from the 5-minute prices', () => {
+    expect(chartPoints('1D', daily, day)).toEqual([
+      { time: 1780320600, value: 100 },
+      { time: 1780320900, value: 101 },
+    ])
+  })
+
+  it('reaches back five years, or everything for Max', () => {
+    expect(chartPoints('5Y', daily, day).map((p) => p.value)).toEqual([20, 30])
+    expect(chartPoints('Max', daily, day).map((p) => p.value)).toEqual([10, 20, 30])
+  })
+
+  it('only offers ranges that have something to show', () => {
+    expect(rangeAvailable('1D', daily, [])).toBe(false)
+    expect(rangeAvailable('1D', daily, day)).toBe(true)
+    expect(rangeAvailable('Max', daily, day)).toBe(true)
+    expect(rangeAvailable('Max', daily.slice(1), day)).toBe(false)
+    expect(rangeAvailable('5Y', daily.slice(2), day)).toBe(false)
+    expect(rangeAvailable('5Y', daily, day)).toBe(true)
+  })
+
+  it("measures the day's move from the previous close when there is one", () => {
+    const points = chartPoints('1D', daily, day)
+    expect(pointChange(points, 100)?.change).toBeCloseTo(0.01)
+    expect(pointChange(points.slice(0, 1))).toBeNull()
+  })
+
+  it('says today for the day view', () => {
+    expect(changeText(-0.0083, '1D')).toBe('Down 0.8% today')
   })
 })

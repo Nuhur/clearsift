@@ -6,7 +6,7 @@ import math
 import random
 import sys
 import tempfile
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +14,8 @@ import uvicorn
 
 from clearsift.api.app import HOST, PORT, WEB_DIR, create_app
 from clearsift.data.models import CompanyFinancials
-from clearsift.data.prices import PricePoint
+from clearsift.data.prices import IntradayPoint, PricePoint
+from clearsift.data.stats import StockStats
 from clearsift.t212.models import Position
 
 # every figure here is invented. They're roughly the right size so the pages look real,
@@ -305,6 +306,64 @@ def fake_prices(ticker: str, **kwargs: Any) -> list[PricePoint]:
     return [PricePoint(d, round(math.exp(w + shift), 2)) for d, w in zip(days, walk, strict=True)]
 
 
+def fake_intraday(ticker: str, **kwargs: Any) -> list[IntradayPoint]:
+    """Make a believable last trading day, every 5 minutes, ending on the latest close."""
+    closes = fake_prices(ticker)
+    if not closes:
+        return []
+    rng = random.Random(f"{ticker}-day")
+    day = closes[-1].day
+    # 9:30 to 16:00 in New York is 14:30 to 21:00 UTC most of the year
+    start = datetime(day.year, day.month, day.day, 14, 30, tzinfo=UTC)
+    walk = [0.0]
+    for _ in range(77):
+        walk.append(walk[-1] + rng.gauss(0, 0.0015))
+    shift = closes[-1].close / math.exp(walk[-1])
+    return [
+        IntradayPoint(start + timedelta(minutes=5 * i), round(shift * math.exp(w), 2))
+        for i, w in enumerate(walk)
+    ]
+
+
+def fake_stats(ticker: str, **kwargs: Any) -> StockStats | None:
+    """Make up plausible key numbers, the same every run for the same ticker."""
+    closes = fake_prices(ticker)
+    if not closes:
+        return None
+    rng = random.Random(f"{ticker}-stats")
+    price = closes[-1].close
+    year = [p.close for p in closes[-252:]]
+    eps = round(price / rng.uniform(18, 45), 2)
+    return StockStats(
+        currency="USD",
+        price=price,
+        previous_close=closes[-2].close,
+        market_cap=COMPANIES.get(ticker, {}).get("market_cap") or 5.0e11,
+        trailing_pe=round(price / eps, 2),
+        forward_pe=round(price / (eps * rng.uniform(1.05, 1.3)), 2),
+        peg=round(rng.uniform(0.9, 3.2), 2),
+        price_to_book=round(rng.uniform(3, 40), 2),
+        price_to_sales=round(rng.uniform(2, 20), 2),
+        ev_to_ebitda=round(rng.uniform(10, 40), 2),
+        dividend_yield=round(rng.uniform(0, 0.02), 4),
+        profit_margin=round(rng.uniform(0.08, 0.45), 3),
+        revenue_growth=round(rng.uniform(-0.05, 0.3), 3),
+        earnings_growth=round(rng.uniform(-0.1, 0.4), 3),
+        return_on_equity=round(rng.uniform(0.1, 0.6), 3),
+        eps=eps,
+        forward_eps=round(eps * 1.12, 2),
+        book_value=round(price / rng.uniform(4, 30), 2),
+        beta=round(rng.uniform(0.7, 1.8), 2),
+        week52_low=min(year),
+        week52_high=max(year),
+        target_mean=round(price * rng.uniform(0.9, 1.25), 2),
+        target_low=round(price * rng.uniform(0.6, 0.9), 2),
+        target_high=round(price * rng.uniform(1.25, 1.6), 2),
+        analysts=rng.randint(12, 50),
+        recommendation=rng.choice(["buy", "buy", "hold", "strong_buy"]),
+    )
+
+
 class FakeClient:
     """Stands in for the Trading 212 client."""
 
@@ -322,6 +381,8 @@ def main() -> None:
         get=fake_get,
         make_client=FakeClient,
         get_prices=fake_prices,
+        get_day=fake_intraday,
+        get_key_stats=fake_stats,
         web_dir=web_dir,
         universe_path=demo_universe(),
     )

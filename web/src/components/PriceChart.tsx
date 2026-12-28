@@ -8,8 +8,9 @@ import {
   createChart,
 } from 'lightweight-charts'
 import { useEffect, useRef } from 'react'
-import type { PricePointOut } from '../api'
-import { priceSummary } from '../lib/prices'
+import { type ChartPoint } from '../lib/prices'
+
+const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 /** Turn a #rrggbb token into the same colour see-through, for the fill under the line. */
 function withAlpha(hex: string, alpha: number): string {
@@ -20,11 +21,17 @@ function withAlpha(hex: string, alpha: number): string {
 
 /** Closing prices as a line with a soft fill, reporting whichever day is hovered. */
 export function PriceChart({
-  prices,
+  points,
+  intraday,
+  label,
   onHover,
 }: {
-  prices: PricePointOut[]
-  onHover: (point: PricePointOut | null) => void
+  points: ChartPoint[]
+  // the day view shows times along the bottom instead of dates
+  intraday: boolean
+  // read out instead of the picture, for screen readers
+  label: string
+  onHover: (point: ChartPoint | null) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -66,7 +73,7 @@ export function PriceChart({
         hover.current(null)
         return
       }
-      hover.current({ date: String(param.time), close: data.value })
+      hover.current({ time: param.time as string | number, value: data.value })
     })
 
     // the canvas can't use CSS variables, so copy the colours over now and on every theme switch
@@ -111,15 +118,23 @@ export function PriceChart({
   }, [])
 
   useEffect(() => {
-    seriesRef.current?.setData(prices.map((p) => ({ time: p.date, value: p.close })))
+    // the chart library has its own type for times, and both of ours fit it
+    seriesRef.current?.setData(points as Parameters<ISeriesApi<'Area'>['setData']>[0])
+    chartRef.current?.applyOptions({
+      timeScale: { timeVisible: intraday, secondsVisible: false },
+      localization: {
+        // show the day's times in the visitor's own clock
+        timeFormatter: intraday ? (time: number) => TIME.format(new Date(time * 1000)) : undefined,
+      },
+    })
     chartRef.current?.timeScale().fitContent()
-  }, [prices])
+  }, [points, intraday])
 
   return (
     <div
       ref={box}
       role="img"
-      aria-label={priceSummary(prices)}
+      aria-label={label}
       onMouseLeave={() => onHover(null)}
       className="h-64 w-full sm:h-72"
     />

@@ -10,6 +10,11 @@ from clearsift.api import create_app
 from clearsift.api.app import ALLOWED_ORIGINS, HOST, PORT, serve
 
 
+def _quiet(ticker: str, **kwargs: object) -> None:
+    """Stands in for the day's prices and stats, so no test goes online."""
+    return None
+
+
 def no_client() -> Any:
     raise AssertionError("these tests should never talk to Trading 212")
 
@@ -21,7 +26,13 @@ def no_get(ticker: str, **kwargs: Any) -> Any:
 @pytest.fixture
 def app(tmp_path: Path) -> Any:
     # the config is only read per request, so it doesn't need to exist for these
-    return create_app(tmp_path / "config.yaml", get=no_get, make_client=no_client)
+    return create_app(
+        tmp_path / "config.yaml",
+        get=no_get,
+        make_client=no_client,
+        get_day=lambda t, **k: [],
+        get_key_stats=_quiet,
+    )
 
 
 def test_every_route_is_get_only(app: Any) -> None:

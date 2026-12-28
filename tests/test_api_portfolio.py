@@ -79,6 +79,11 @@ MO = Position("MO_US_EQ", 10.0, 45.0, 52.5, "USD")
 ODD = Position("WEIRD", 2.0, 1.0, 1.5, "GBP")
 
 
+def _quiet(ticker: str, **kwargs: object) -> None:
+    """Stands in for the day's prices and stats, so no test goes online."""
+    return None
+
+
 @pytest.fixture(autouse=True)
 def no_real_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("T212_API_KEY", "T212_API_SECRET", "T212_ENV"):
@@ -127,7 +132,13 @@ def _write(tmp_path: Path) -> Path:
 
 
 def _client(tmp_path: Path, make_client: Any, get: Any = None) -> TestClient:
-    app = create_app(_write(tmp_path), get=get or FakeGet(DATA), make_client=make_client)
+    app = create_app(
+        _write(tmp_path),
+        get=get or FakeGet(DATA),
+        make_client=make_client,
+        get_day=lambda t, **k: [],
+        get_key_stats=_quiet,
+    )
     return TestClient(app, raise_server_exceptions=False)
 
 

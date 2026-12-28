@@ -19,13 +19,23 @@ DEFAULT_PRICES_PATH = Path("data/prices.db")
 # prices are only for the chart, so a day old is fine
 MAX_PRICE_AGE = timedelta(days=1)
 
-# bump this whenever the table changes, so old cache files get cleared out
-_SCHEMA_VERSION = 1
+# the chart's 5 year and Max views. Older than this is kept as one close a month
+DAILY_YEARS = 5
+# intraday prices move all day, so they're only kept for a short while
+MAX_INTRADAY_AGE = timedelta(minutes=15)
+
+# bump this whenever a table changes, so old cache files get cleared out
+_SCHEMA_VERSION = 2
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS closes (
     ticker TEXT PRIMARY KEY,
     closes TEXT NOT NULL,
+    fetched_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS intraday (
+    ticker TEXT PRIMARY KEY,
+    points TEXT NOT NULL,
     fetched_at TEXT NOT NULL
 )
 """
@@ -37,11 +47,18 @@ class PricePoint:
     close: float
 
 
+@dataclass(frozen=True)
+class IntradayPoint:
+    # always in UTC
+    time: datetime
+    price: float
+
+
 def fetch_closes(ticker: str) -> list[PricePoint]:
-    """Get a year of daily closing prices from yfinance, oldest first."""
+    """Get every daily close yfinance has, thinned to one a month before the last 5 years."""
     try:
         # not adjusted, so the chart shows the price people actually paid that day
-        history = yf.Ticker(ticker).history(period="1y", interval="1d", auto_adjust=False)
+        history = yf.Ticker(ticker).history(period="max", interval="1d", auto_adjust=False)
     except Exception:
         # fail closed: no prices means no chart, never made-up ones
         return []
@@ -58,7 +75,92 @@ def fetch_closes(ticker: str) -> list[PricePoint]:
             points[pd.Timestamp(stamp).date()] = close
     except Exception:
         return []
-    return [PricePoint(day, close) for day, close in sorted(points.items())]
+    return thin_closes([PricePoint(day, close) for day, close in sorted(points.items())])
+
+
+def thin_closes(points: list[PricePoint], years: int = DAILY_YEARS) -> list[PricePoint]:
+    """Keep every close for the last few years and only the last close of each month before."""
+    if not points:
+        return []
+    last = points[-1].day
+    try:
+        cutoff = last.replace(year=last.year - years)
+    except ValueError:
+        # 29 February, years back, may not exist
+        cutoff = last.replace(year=last.year - years, day=28)
+    # a month's last close is enough for a 30 year chart, and keeps the cache small
+    monthly: dict[tuple[int, int], PricePoint] = {}
+    recent: list[PricePoint] = []
+    for point in points:
+        if point.day >= cutoff:
+            recent.append(point)
+        else:
+            monthly[(point.day.year, point.day.month)] = point
+    return [*monthly.values(), *recent]
+
+
+def fetch_intraday(ticker: str) -> list[IntradayPoint]:
+    """Get today's prices every 5 minutes, or the last trading day's if the market is shut."""
+    try:
+        history = yf.Ticker(ticker).history(period="1d", interval="5m", auto_adjust=False)
+    except Exception:
+        return []
+    if not isinstance(history, pd.DataFrame) or history.empty or "Close" not in history:
+        return []
+    points: list[IntradayPoint] = []
+    try:
+        for stamp, raw in history["Close"].items():
+            price = clean_number(raw)
+            if price is None or price <= 0:
+                continue
+            moment = pd.Timestamp(stamp)
+            if moment.tzinfo is None:
+                # yfinance gives exchange time with a zone, so a bare one is unexpected. Skip it
+                continue
+            points.append(IntradayPoint(moment.tz_convert("UTC").to_pydatetime(), price))
+    except Exception:
+        return []
+    return points
+
+
+def get_intraday(
+    ticker: str,
+    *,
+    db_path: Path = DEFAULT_PRICES_PATH,
+    fetch: Callable[[str], list[IntradayPoint]] = fetch_intraday,
+    now: datetime | None = None,
+    refresh: bool = False,
+) -> list[IntradayPoint]:
+    """Return today's prices from a short-lived cache, or fetch fresh ones."""
+    moment = now or datetime.now(UTC)
+    if not refresh and db_path.exists():
+        with closing(_connect(db_path)) as conn:
+            row = conn.execute(
+                "SELECT points, fetched_at FROM intraday WHERE ticker = ?", (ticker,)
+            ).fetchone()
+        if row is not None:
+            try:
+                fetched_at = datetime.fromisoformat(row[1])
+                cached = [
+                    IntradayPoint(datetime.fromisoformat(t), _price(p))
+                    for t, p in json.loads(row[0])
+                ]
+                age = moment - fetched_at
+                if cached and timedelta(0) <= age < MAX_INTRADAY_AGE:
+                    return cached
+            except (TypeError, ValueError):
+                # a broken row is just fetched again
+                pass
+
+    fresh = fetch(ticker)
+    if fresh:
+        payload = json.dumps([[p.time.isoformat(), p.price] for p in fresh])
+        with closing(_connect(db_path)) as conn, conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO intraday (ticker, points, fetched_at) VALUES (?, ?, ?)",
+                (ticker, payload, moment.astimezone(UTC).isoformat()),
+            )
+    return fresh
 
 
 def save_closes(
@@ -134,11 +236,15 @@ def get_closes(
 
 
 def _point(day: str, raw: object) -> PricePoint:
-    close = clean_number(raw)
+    return PricePoint(date.fromisoformat(day), _price(raw))
+
+
+def _price(raw: object) -> float:
+    price = clean_number(raw)
     # someone could have edited the file, so check it the same way as fresh prices
-    if close is None or close <= 0:
-        raise ValueError("bad cached close")
-    return PricePoint(date.fromisoformat(day), close)
+    if price is None or price <= 0:
+        raise ValueError("bad cached price")
+    return price
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
@@ -147,6 +253,7 @@ def _connect(db_path: Path) -> sqlite3.Connection:
     # an old cache file might have the wrong columns. It's only a cache, so start again
     if conn.execute("PRAGMA user_version").fetchone()[0] != _SCHEMA_VERSION:
         conn.execute("DROP TABLE IF EXISTS closes")
+        conn.execute("DROP TABLE IF EXISTS intraday")
         conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-    conn.execute(_CREATE_TABLE)
+    conn.executescript(_CREATE_TABLE)
     return conn

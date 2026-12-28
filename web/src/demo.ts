@@ -3,7 +3,9 @@ import {
   type ComparisonOut,
   type DiscoverOut,
   type PortfolioOut,
+  type IntradayPointOut,
   type PricePointOut,
+  type StatsOut,
   type ScreenOut,
   type StockDetailOut,
 } from './api'
@@ -50,6 +52,8 @@ interface StaticStock {
   ticker: string
   verdicts: Record<string, ComparisonOut>
   prices: PricePointOut[]
+  intraday?: IntradayPointOut[]
+  stats?: StatsOut | null
 }
 
 /** One stock, if it's on the Discover list. */
@@ -63,7 +67,13 @@ export async function staticStock(
   if (body === null || verdict === undefined) {
     throw new ApiError(`${ticker} isn't in the live demo`, NOT_LISTED_HINT, 404)
   }
-  return { ticker: body.ticker, verdict, prices: body.prices }
+  return {
+    ticker: body.ticker,
+    verdict,
+    prices: body.prices,
+    intraday: body.intraday ?? [],
+    stats: body.stats ?? null,
+  }
 }
 
 /** Several stocks at once, built from the same files the stock page uses. */

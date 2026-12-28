@@ -8,6 +8,11 @@ import clearsift.api.app as api_app
 from clearsift.api.app import BUILD_HINT, create_app, serve
 
 
+def _quiet(ticker: str, **kwargs: object) -> None:
+    """Stands in for the day's prices and stats, so no test goes online."""
+    return None
+
+
 def _no_get(*args: Any, **kwargs: Any) -> Any:
     raise AssertionError("nothing should be fetched")
 
@@ -28,7 +33,14 @@ def web_dir(tmp_path: Path) -> Path:
 
 
 def _client(web_dir: Path | None) -> TestClient:
-    app = create_app("config.yaml", get=_no_get, make_client=_no_client, web_dir=web_dir)
+    app = create_app(
+        "config.yaml",
+        get=_no_get,
+        make_client=_no_client,
+        web_dir=web_dir,
+        get_day=lambda t, **k: [],
+        get_key_stats=_quiet,
+    )
     return TestClient(app, raise_server_exceptions=False)
 
 

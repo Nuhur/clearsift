@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from clearsift.api.app import create_app
 from clearsift.data.cache import get_financials
-from clearsift.data.prices import get_closes
+from clearsift.data.prices import get_closes, get_intraday
+from clearsift.data.stats import get_stats
 
 # the demo server sits next to this file and has the made-up account
 sys.path.insert(0, str(Path(__file__).parent))
@@ -38,6 +39,8 @@ def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
         # the website never sees a real account, only the made-up one
         make_client=demo_server.FakeClient,
         get_prices=demo_server.fake_prices if demo else get_closes,
+        get_day=demo_server.fake_intraday if demo else get_intraday,
+        get_key_stats=demo_server.fake_stats if demo else get_stats,
         universe_path=demo_server.demo_universe() if demo else universe,
         discover_in_background=False,
         discover_workers=workers,
@@ -61,6 +64,8 @@ def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
     for ticker in tickers:
         verdicts: dict[str, Any] = {}
         prices: list[Any] = []
+        day: list[Any] = []
+        key_stats: Any = None
         for standard in STANDARDS:
             response = client.get(f"/api/stocks/{ticker}?standard={standard}")
             if response.status_code != 200:
@@ -69,10 +74,18 @@ def build(out: Path, demo: bool, universe: str, workers: int = 8) -> int:
             verdicts[standard] = body["verdict"]
             # the prices are the same whichever standard, so only keep them once
             prices = body["prices"] or prices
+            day = body["intraday"] or day
+            key_stats = body["stats"] or key_stats
         if verdicts:
             _write(
                 out / "stocks" / f"{ticker}.json",
-                {"ticker": ticker, "verdicts": verdicts, "prices": prices},
+                {
+                    "ticker": ticker,
+                    "verdicts": verdicts,
+                    "prices": prices,
+                    "intraday": day,
+                    "stats": key_stats,
+                },
             )
 
     _write(out / "portfolio.json", client.get("/api/portfolio?compare=true").json())
