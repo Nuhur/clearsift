@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from clearsift.cards import Colour, comparison_card, stock_card
 from clearsift.data.changes import Changes
+from clearsift.data.filings import Filing
 from clearsift.data.history import YearFigures
 from clearsift.data.news import NewsItem
 from clearsift.data.prices import IntradayPoint, PricePoint
@@ -173,6 +174,8 @@ class StatsOut(BaseModel):
     website: str | None = None
     country: str | None = None
     financial_currency: str | None = None
+    # the company's investor relations page, where Yahoo knows it
+    ir_website: str | None = None
     # the next results date, as yfinance has it
     earnings_date: dt.date | None = None
 
@@ -214,6 +217,17 @@ class T212KeyIn(BaseModel):
     env: Literal["demo", "live"]
 
 
+class FilingOut(BaseModel):
+    kind: Literal["annual", "quarterly"]
+    # e.g. 10-K
+    form: str
+    # straight to the document on the SEC's site
+    url: str
+    filed: dt.date
+    # the date the report covers up to
+    period: dt.date | None
+
+
 class StockDetailOut(BaseModel):
     ticker: str
     verdict: ComparisonOut
@@ -227,6 +241,8 @@ class StockDetailOut(BaseModel):
     news: list[NewsItemOut] = []
     # a few years of the annual report, oldest first
     history: list[YearOut] = []
+    # the latest reports on the SEC's site, only for companies that file there
+    filings: list[FilingOut] = []
 
 
 class HoldingValuesOut(BaseModel):
@@ -389,6 +405,17 @@ def purification_due_out(due: PurificationDue | None) -> PurificationDueOut | No
         lines=[PurifyLineOut(**asdict(line)) for line in due.lines],
         left_out=due.left_out,
     )
+
+
+def filings_out(filings: Sequence[Filing]) -> list[FilingOut]:
+    """Turn SEC filings into their response models, skipping any with odd dates."""
+    out = []
+    for filing in filings:
+        try:
+            out.append(FilingOut(**asdict(filing)))
+        except ValueError:
+            continue
+    return out
 
 
 def history_out(years: Sequence[YearFigures]) -> list[YearOut]:

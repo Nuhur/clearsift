@@ -78,7 +78,7 @@ export function SievePanel({
                 rel="noopener noreferrer"
                 className="font-bold underline underline-offset-4"
               >
-                Open the latest reports
+                Open the latest report
               </a>{' '}
               to check the figure yourself.
             </p>

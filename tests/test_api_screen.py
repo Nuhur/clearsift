@@ -26,6 +26,7 @@ from clearsift.api.schemas import (
 )
 from clearsift.cli import BUSINESS_WARNING, INTEREST_WARNING
 from clearsift.config import load_config
+from clearsift.data.filings import Filing
 from clearsift.data.history import YearFigures
 from clearsift.data.models import CompanyFinancials
 from clearsift.data.news import NewsItem
@@ -162,6 +163,15 @@ STATS = StockStats(
     website="https://www.microsoft.com",
     earnings_date="2027-01-28",
 )
+FILINGS = [
+    Filing(
+        "annual",
+        "10-K",
+        "https://www.sec.gov/Archives/edgar/data/789019/000095017025100235/msft-20250630.htm",
+        "2025-07-30",
+        "2025-06-30",
+    )
+]
 YEARS = [
     YearFigures(2024, revenue=245e9, net_income=88e9, total_debt=67e9, cash=75e9),
     YearFigures(2025, revenue=281e9, net_income=101e9, total_debt=60e9, cash=94e9),
@@ -183,6 +193,7 @@ def _client(
         get_key_stats=lambda ticker, **kwargs: STATS,
         get_headlines=lambda ticker, **kwargs: NEWS,
         get_years=lambda ticker, **kwargs: YEARS,
+        get_reports=lambda ticker, **kwargs: FILINGS,
     )
     # so a crash comes back as a response we can check, like it would in the browser
     return TestClient(app, raise_server_exceptions=False)
@@ -857,6 +868,8 @@ def test_stock_includes_the_day_and_key_stats(client: TestClient) -> None:
     assert [y["year"] for y in body["history"]] == [2024, 2025]
     assert body["history"][1]["net_income"] == 101e9
     assert body["verdict"]["details"]["market_cap"] is not None
+    [annual] = body["filings"]
+    assert annual["form"] == "10-K" and annual["url"].startswith("https://www.sec.gov/Archives/")
 
 
 def test_broken_extras_do_not_hide_the_verdict(tmp_path: Path) -> None:
@@ -872,9 +885,10 @@ def test_broken_extras_do_not_hide_the_verdict(tmp_path: Path) -> None:
         get_key_stats=broken,
         get_headlines=broken,
         get_years=broken,
+        get_reports=broken,
     )
     body = TestClient(app).get("/api/stocks/MSFT").json()
 
     assert body["verdict"]["ticker"] == "MSFT"
     assert body["intraday"] == [] and body["stats"] is None and body["news"] == []
-    assert body["history"] == []
+    assert body["history"] == [] and body["filings"] == []

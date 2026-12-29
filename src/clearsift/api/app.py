@@ -30,6 +30,7 @@ from clearsift.api.schemas import (
     TickerError,
     changes_out,
     comparison_out,
+    filings_out,
     history_out,
     holding_out,
     intraday_out,
@@ -43,6 +44,7 @@ from clearsift.cards import load_screening_config, parse_tickers
 from clearsift.config import ConfigError, Methodology, ScreeningConfig
 from clearsift.data.cache import get_financials
 from clearsift.data.changes import DEFAULT_CHANGES_PATH, record_and_compare
+from clearsift.data.filings import Filing, get_filings
 from clearsift.data.history import YearFigures, get_history
 from clearsift.data.models import CompanyFinancials
 from clearsift.data.news import NewsItem, get_news
@@ -122,6 +124,7 @@ def create_app(
     get_key_stats: Callable[..., StockStats | None] = get_stats,
     get_headlines: Callable[..., list[NewsItem]] = get_news,
     get_years: Callable[..., list[YearFigures]] = get_history,
+    get_reports: Callable[..., list[Filing]] = get_filings,
     web_dir: str | Path | None = None,
     universe_path: str | Path = "universe.yaml",
     discover_in_background: bool = True,
@@ -295,6 +298,11 @@ def create_app(
                 years = get_years(cleaned, refresh=refresh)
             except Exception:
                 logger.exception("couldn't load the yearly figures for %s", cleaned)
+        try:
+            reports = get_reports(cleaned, refresh=refresh)
+        except Exception:
+            logger.exception("couldn't look up the SEC filings for %s", cleaned)
+            reports = []
         return StockDetailOut(
             ticker=cleaned,
             verdict=verdict,
@@ -303,6 +311,7 @@ def create_app(
             stats=stats_out(key_stats),
             news=news_out(headlines),
             history=history_out(years),
+            filings=filings_out(reports),
         )
 
     @app.get("/api/portfolio")

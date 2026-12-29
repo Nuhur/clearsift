@@ -181,6 +181,7 @@ export interface StatsOut {
   recommendation: string | null
   // older servers and website files leave these out
   website?: string | null
+  ir_website?: string | null
   country?: string | null
   // the currency the reports are in, which can differ from the share price's
   financial_currency?: string | null
@@ -206,6 +207,18 @@ export interface StockDetailOut {
   stats?: StatsOut | null
   news?: NewsItemOut[]
   history?: YearOut[]
+  // the latest reports on the SEC's site, only for companies that file there
+  filings?: FilingOut[]
+}
+
+export interface FilingOut {
+  kind: 'annual' | 'quarterly'
+  // e.g. 10-K
+  form: string
+  url: string
+  // YYYY-MM-DD
+  filed: string
+  period: string | null
 }
 
 export interface HoldingValuesOut {

@@ -435,6 +435,7 @@ def main() -> None:
         # made-up headlines about real companies would mislead, so the demo shows none
         get_headlines=lambda ticker, **kwargs: [],
         get_years=fake_history,
+        get_reports=lambda ticker, **kwargs: [],
         web_dir=web_dir,
         universe_path=demo_universe(),
     )

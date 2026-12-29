@@ -17,7 +17,8 @@ from clearsift.data.fetcher import clean_number
 DEFAULT_STATS_PATH = Path("data/stats.db")
 # prices and ratios like P/E move every day, so a day old is the most we'll show
 MAX_STATS_AGE = timedelta(days=1)
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
+_WEB_ADDRESS = re.compile(r"https?://[^\s\"'<>]{3,200}")
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class StockStats:
     recommendation: str | None = None
     # the company's own site, where its reports usually are
     website: str | None = None
+    ir_website: str | None = None
     country: str | None = None
     # the currency the reports are in, which can differ from the share price's
     financial_currency: str | None = None
@@ -121,10 +123,11 @@ def stats_from_info(info: dict[str, Any], today: date | None = None) -> StockSta
     currency = info.get("currency")
     if isinstance(currency, str) and currency:
         values["currency"] = currency
-    website = info.get("website")
     # only ordinary web addresses, so nothing odd ends up behind a link
-    if isinstance(website, str) and re.fullmatch(r"https?://[^\s\"'<>]{3,200}", website.strip()):
-        values["website"] = website.strip()
+    for key, name in (("website", "website"), ("irWebsite", "ir_website")):
+        address = info.get(key)
+        if isinstance(address, str) and _WEB_ADDRESS.fullmatch(address.strip()):
+            values[name] = address.strip()
     reported = info.get("financialCurrency")
     if isinstance(reported, str) and re.fullmatch(r"[A-Z]{3}", reported):
         values["financial_currency"] = reported

@@ -81,6 +81,7 @@ def test_stats_from_info_keeps_the_website_country_and_next_results() -> None:
     stats = stats_from_info(
         {
             "website": "https://www.apple.com",
+            "irWebsite": "http://investor.apple.com/",
             "country": "United States",
             "financialCurrency": "USD",
             "earningsTimestampStart": results,
@@ -89,6 +90,7 @@ def test_stats_from_info_keeps_the_website_country_and_next_results() -> None:
     )
 
     assert stats.website == "https://www.apple.com"
+    assert stats.ir_website == "http://investor.apple.com/"
     assert stats.country == "United States"
     assert stats.financial_currency == "USD"
     assert stats.earnings_date == "2026-07-28"

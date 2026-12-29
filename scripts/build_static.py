@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from clearsift.api.app import create_app
 from clearsift.data.cache import get_financials
 from clearsift.data.changes import diff_statuses
+from clearsift.data.filings import get_filings
 from clearsift.data.history import get_history
 from clearsift.data.news import get_news
 from clearsift.data.prices import get_closes, get_intraday
@@ -128,6 +129,8 @@ def build(
         # made-up headlines about real companies would mislead, so the demo has none
         get_headlines=(lambda ticker, **kwargs: []) if demo else get_news,
         get_years=demo_server.fake_history if demo else get_history,
+        # made-up links to real companies' reports would mislead, so the demo has none
+        get_reports=(lambda ticker, **kwargs: []) if demo else get_filings,
         universe_path=demo_server.demo_universe() if demo else universe,
         discover_in_background=False,
         discover_workers=workers,
@@ -191,7 +194,7 @@ def build(
                 if ticker in kept:
                     # today's verdict couldn't be worked out, so yesterday's goes with its prices
                     stock["verdicts"] = older.get("verdicts") or stock["verdicts"]
-                for key in ("prices", "intraday", "stats", "history"):
+                for key in ("prices", "intraday", "stats", "history", "filings"):
                     if not stock.get(key) and older.get(key):
                         stock[key] = older[key]
                 patched += 1
@@ -228,6 +231,7 @@ def _stock_file(
     key_stats: Any = None
     headlines: list[Any] = []
     years: list[Any] = []
+    reports: list[Any] = []
     for standard in STANDARDS:
         response = client.get(f"/api/stocks/{ticker}?standard={standard}")
         if response.status_code != 200:
@@ -240,6 +244,7 @@ def _stock_file(
         key_stats = body["stats"] or key_stats
         headlines = body["news"] or headlines
         years = body.get("history") or years
+        reports = body.get("filings") or reports
     # empty extras usually mean Yahoo throttled us, and empty results are never cached,
     # so asking again after a pause fetches them fresh
     for wait in () if demo else RETRY_WAITS[:2]:
@@ -261,6 +266,7 @@ def _stock_file(
         "stats": key_stats,
         "news": headlines,
         "history": years,
+        "filings": reports,
     }
 
 

@@ -135,12 +135,14 @@ function Result({ data }: { data: StockDetailOut }) {
   }
   const others = otherStandardLines(verdict)
   const stats = data.stats ?? null
-  const reports = reportLinks(
-    data.ticker,
-    verdict.details.name,
-    stats?.website,
-    verdict.details.is_fund,
-  )
+  const reports = reportLinks({
+    ticker: data.ticker,
+    name: verdict.details.name,
+    isFund: verdict.details.is_fund,
+    filings: data.filings ?? [],
+    website: stats?.website,
+    irWebsite: stats?.ir_website,
+  })
   const standardName = parseStandard(verdict.methodology) ?? STANDARDS[0]
   return (
     <>
@@ -207,6 +209,7 @@ function Result({ data }: { data: StockDetailOut }) {
           <>
             {!verdict.details.is_fund && (
               <FinancialsPanel
+                reports={reports}
                 history={data.history ?? []}
                 currency={stats?.financial_currency ?? stats?.currency ?? null}
               />

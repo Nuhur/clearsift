@@ -1,6 +1,7 @@
 import type { YearOut } from '../api'
 import { type FigureChart, debtLine, figureCharts } from '../lib/financials'
 import { bigMoneyText } from '../lib/valuation'
+import type { ReportLink } from '../lib/links'
 import { PANEL, PANEL_TITLE } from './Block'
 
 function Bars({ chart, currency }: { chart: FigureChart; currency: string | null }) {
@@ -55,9 +56,11 @@ function Bars({ chart, currency }: { chart: FigureChart; currency: string | null
 export function FinancialsPanel({
   history,
   currency,
+  reports,
 }: {
   history: YearOut[]
   currency: string | null
+  reports: ReportLink[]
 }) {
   const charts = figureCharts(history)
   const debt = debtLine(history)
@@ -67,9 +70,13 @@ export function FinancialsPanel({
         The last few years
       </h2>
       {charts.length === 0 ? (
-        <p className="mt-1 text-muted">
-          Yahoo Finance has no yearly figures for this one, so there's nothing to chart.
-        </p>
+        <>
+          <p className="mt-1 text-muted">
+            Yahoo Finance has no yearly figures for this one, so there's nothing to chart. The
+            company's own accounts are here:
+          </p>
+          <SourceLinks reports={reports} />
+        </>
       ) : (
         <>
           <p className="mt-1 text-muted">
@@ -77,6 +84,7 @@ export function FinancialsPanel({
             profit, with debt that isn't climbing faster, is what most long-term investors look for.
           </p>
           {debt !== null && <p className="mt-2 font-medium text-ink">{debt}</p>}
+          <SourceLinks reports={reports} />
           <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
             {charts.map((chart) => (
               <Bars key={chart.key} chart={chart} currency={currency} />
@@ -85,5 +93,41 @@ export function FinancialsPanel({
         </>
       )}
     </section>
+  )
+}
+
+/** The company's real reports, one tap away from the charts drawn from them. */
+function SourceLinks({ reports }: { reports: ReportLink[] }) {
+  // the direct documents first, the search pages are on the Halal tab too
+  const shown = reports.filter((link) => link.label !== 'Every filing on EDGAR').slice(0, 3)
+  if (shown.length === 0) return null
+  return (
+    <ul className="mt-4 flex flex-wrap gap-2" aria-label="The company's own accounts">
+      {shown.map((link) => (
+        <li key={link.url}>
+          <a
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={link.detail}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-paper px-4 font-bold text-ink hover:border-line3"
+          >
+            {link.label}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="size-3.5 text-muted"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6 3h7v7M13 3 4 12" />
+            </svg>
+          </a>
+        </li>
+      ))}
+    </ul>
   )
 }

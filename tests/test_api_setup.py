@@ -42,6 +42,7 @@ def _app(tmp_path: Path, checks: list[tuple[str, str, str]] | None = None, **kwa
         get_key_stats=lambda t, **k: None,
         get_headlines=lambda t, **k: [],
         get_years=lambda t, **k: [],
+        get_reports=lambda t, **k: [],
         allow_setup=True,
         env_path=tmp_path / ".env",
         check_key=check,
@@ -129,7 +130,9 @@ def test_removing_the_key_blanks_it(tmp_path: Path) -> None:
 
 
 def test_without_setup_only_reading_routes_exist(tmp_path: Path) -> None:
-    app = create_app(tmp_path / "config.yaml", get_years=lambda t, **k: [])
+    app = create_app(
+        tmp_path / "config.yaml", get_years=lambda t, **k: [], get_reports=lambda t, **k: []
+    )
     methods = set().union(*(r.methods or set() for r in app.routes if isinstance(r, Route)))
 
     assert methods <= {"GET", "HEAD"}

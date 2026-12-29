@@ -1,6 +1,7 @@
 import {
   ApiError,
   type ComparisonOut,
+  type FilingOut,
   type DiscoverOut,
   type PortfolioOut,
   type IntradayPointOut,
@@ -58,6 +59,7 @@ interface StaticStock {
   stats?: StatsOut | null
   news?: NewsItemOut[]
   history?: YearOut[]
+  filings?: FilingOut[]
 }
 
 /** One stock, if it's on the Discover list. */
@@ -79,6 +81,7 @@ export async function staticStock(
     stats: body.stats ?? null,
     news: body.news ?? [],
     history: body.history ?? [],
+    filings: body.filings ?? [],
   }
 }
 
