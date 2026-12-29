@@ -1,6 +1,9 @@
 import type { ComparisonOut, CompanyOut, StandardOut } from '../api'
 import { type OutcomeWord, outcomeWord, ratioName } from './ratios'
 
+// what the server calls a fund that isn't screened for Sharia at all
+export const NOT_SHARIA_FUND = 'not_sharia_fund'
+
 // the excluded groups from config.yaml, in plain words
 const GROUP_WORDS: Record<string, string> = {
   conventional_banking: 'Conventional banking',
@@ -64,9 +67,11 @@ export function businessRow(verdict: ComparisonOut): {
   if (details.is_fund) {
     const text = details.approved_fund
       ? "It's on your approved list of Sharia-certified funds"
-      : details.business_status === 'excluded'
-        ? "It's on your always-exclude list"
-        : "It isn't on your approved list of Sharia-certified funds"
+      : details.excluded_group === NOT_SHARIA_FUND
+        ? "An ordinary fund that isn't screened for Sharia, so it holds banks, insurers and other companies that fail. Look at the ETFs on Discover for halal ones that track the same markets"
+        : details.business_status === 'excluded'
+          ? "It's on your always-exclude list"
+          : "It isn't on your approved list of Sharia-certified funds"
     return { label: 'What it is', text, word }
   }
   return { label: 'What it does', text: businessText(verdict), word }
@@ -125,6 +130,7 @@ export function failReason(verdict: ComparisonOut, standard: StandardOut): strin
   const { details } = verdict
   if (details.no_data) return 'Yahoo Finance has no figures for it'
   if (details.is_fund) {
+    if (details.excluded_group === NOT_SHARIA_FUND) return "It isn't a Sharia-screened fund"
     return details.business_status === 'excluded'
       ? "It's on your always-exclude list"
       : "It isn't on your approved list of funds"

@@ -62,9 +62,29 @@ ftse100: [
   GAMA.L, GRG.L, HSX.L, IGG.L, JMAT.L, OCDO.L, PAGE.L, RSW.L, SMDS.L, TATE.L, TRN.L, WISE.L,
 ]
 
-# Sharia-certified ETFs and funds. Only those also in approved_funds in
+# Sharia-certified ETFs and funds, by where they trade. Only those also in approved_funds in
 # config.yaml pass outright, the rest show as needing a check by hand.
-funds: [
-  IGDA.L, ISUS.L, ISDE.L, ISWD.L, HLAL.L, SPUS, SPSK, SPRE, SPTE, SPWO, HLAL, UMMA,
-  AMAGX, AMANX, AMDWX, AMAPX,
+funds_us: [
+  SPUS, SPSK, SPRE, SPTE, SPWO, HLAL, UMMA, MNZL,
+  AMAGX, AMANX, AMDWX, AMAPX, AMIGX, AMINX, AMIDX, AMIPX,
+]
+funds_london: [
+  ISWD.L, ISDW.L, ISUS.L, ISDU.L, ISDE.L, IGDA.L, HLAL.L,
+  HIWS.L, HIWO.L, HIUS.L, HIUA.L, HIJS.L, HIJP.L, HIPS.L, HIEU.L, HIES.L, HIEM.L,
+  MWIX.L, MWIM.L, AMAP.L, AMAL.L, SPWI.L, DJIW.L,
+  HBKS.L, HBKU.L, XASB.L, HINS.L, HIND.L,
+]
+funds_elsewhere: [
+  WSHR.NE, ISLM.AX, HHIF.AX, HJHI.AX, SKUK.AX,
+  0821EA.KL, 0824EA.KL, 0827EA.KL, 0839EA.KL,
+  STXSHA.JO, SHARIABEES.NS, Z30KP.IS,
+]
+
+# Popular ordinary ETFs, so people can search them and see why they fail. None of these
+# are screened for Sharia, so they hold banks, insurers and the rest.
+ordinary_funds: [
+  SPY, VOO, IVV, QQQ, QQQM, VTI, VT, VUG, VTV, SCHD, VYM, DIA, IWM, ARKK, SMH, SOXX, XLK,
+  XLF, XLE, XLV, VGT, VNQ, VXUS, VEA, VWO, EFA, IEMG, BND, AGG, TLT, GLD, IAU, SLV, JEPI,
+  VWRL.L, VWRP.L, VUSA.L, VUAG.L, CSPX.L, SWDA.L, EQQQ.L, ISF.L, VFEM.L, VHYL.L, VEVE.L,
+  VMID.L, INRG.L, SGLN.L, SSLN.L,
 ]

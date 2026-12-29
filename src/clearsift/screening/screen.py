@@ -88,6 +88,27 @@ def screen_financials(financials: CompanyFinancials, config: ScreeningConfig) ->
     )
 
 
+# the excluded_group for an ordinary fund, so pages can say why it fails
+NOT_SHARIA_FUND = "not_sharia_fund"
+# words in a fund's name, or its provider's, that mean it screens for Sharia.
+# Anything else is an ordinary fund. A name can only make a fund doubtful, never pass it
+SHARIA_FUND_WORDS = (
+    "islamic",
+    "sharia",
+    "shariah",
+    "syariah",
+    "halal",
+    "sukuk",
+    "amana",
+    "kawthar",
+    "wahed",
+    "sp funds",
+    "manzil",
+    "hejaz",
+    "participation",
+)
+
+
 def screen_fund(financials: CompanyFinancials, config: ScreeningConfig) -> ScreenResult:
     """Check an ETF or fund against your always-exclude and approved lists."""
     ticker = financials.ticker.strip().upper()
@@ -95,6 +116,14 @@ def screen_fund(financials: CompanyFinancials, config: ScreeningConfig) -> Scree
         return ScreenResult("excluded", [f"{ticker} is on the always-exclude list"])
     if ticker in config.approved_funds:
         return ScreenResult("compliant", ["Sharia-certified fund, on your approved list"])
+    name = (financials.company_name or "").lower()
+    # an ordinary index fund holds banks and the rest, so it fails without a closer look
+    if name and not any(word in name for word in SHARIA_FUND_WORDS):
+        return ScreenResult(
+            "excluded",
+            ["fund isn't Sharia-screened, so it can hold companies that fail"],
+            excluded_group=NOT_SHARIA_FUND,
+        )
     # we can't see inside a fund, so only your own check can approve it
     return ScreenResult("doubtful", ["fund: check its Sharia certification"])
 

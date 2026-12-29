@@ -17,7 +17,7 @@ export const IS_STATIC = import.meta.env.VITE_STATIC === '1'
 
 const DATA = `${import.meta.env.BASE_URL}demo-data/`
 const NOT_LISTED_HINT =
-  'The live demo covers about 700 of the best-known stocks and Islamic funds. Run Clearsift on your own computer to check any ticker.'
+  'The live demo covers about 800 of the best-known stocks plus over 100 ETFs and funds. Run Clearsift on your own computer to check any ticker.'
 
 export interface DemoMeta {
   built_at: string

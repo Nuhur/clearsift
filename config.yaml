@@ -69,9 +69,53 @@ screening:
   # Funds aren't companies, so they skip the business and ratio screens. A fund on this
   # list passes, any other fund is doubtful. always_exclude_tickers still wins.
   approved_funds:
-    - IGDA.L
+    # iShares, run with a Sharia supervisory board
+    - ISWD.L
+    - ISDW.L
     - ISUS.L
+    - ISDU.L
     - ISDE.L
+    # Invesco
+    - IGDA.L
+    - MWIX.L
+    - MWIM.L
+    # HSBC Islamic Screened range
+    - HIWS.L
+    - HIWO.L
+    - HIUS.L
+    - HIUA.L
+    - HIJS.L
+    - HIJP.L
+    - HIPS.L
+    - HIEU.L
+    - HIES.L
+    - HIEM.L
+    # Wahed, SP Funds and Manzil
+    - HLAL
+    - UMMA
+    - SPWI.L
+    - DJIW.L
+    - SPUS
+    - SPTE
+    - SPWO
+    - SPRE
+    - SPSK
+    - MNZL
+    # Saturna Amana and Al-Kawthar
+    - AMAGX
+    - AMANX
+    - AMDWX
+    - AMIGX
+    - AMINX
+    - AMIDX
+    - AMAPX
+    - AMIPX
+    - AMAP.L
+    - AMAL.L
+    # sukuk
+    - HBKS.L
+    - HBKU.L
+    - XASB.L
 
 benchmark:
   # Halal benchmark used for every comparison.

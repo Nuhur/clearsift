@@ -90,7 +90,11 @@ def test_valid_config_values(tmp_path: Path) -> None:
 
 
 def test_repo_config_approved_funds() -> None:
-    assert load_config(REPO_CONFIG).screening.approved_funds == ("IGDA.L", "ISUS.L", "ISDE.L")
+    approved = load_config(REPO_CONFIG).screening.approved_funds
+    # the big Sharia ETFs, and no ordinary fund by mistake
+    assert {"ISWD.L", "IGDA.L", "SPUS", "HLAL"} <= set(approved)
+    assert not {"SPY", "VOO", "VUSA.L", "QQQ"} & set(approved)
+    assert len(approved) == len(set(approved))
 
 
 def test_benchmark_ticker_set(tmp_path: Path) -> None:

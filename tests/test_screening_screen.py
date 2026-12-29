@@ -321,3 +321,29 @@ def test_undisclosed_interest_income_still_needs_a_check_when_trusted() -> None:
 
     assert verdict.status == "doubtful"
     assert verdict.needs_review
+
+
+def test_ordinary_fund_fails_as_not_sharia_screened() -> None:
+    vanguard = CompanyFinancials(
+        ticker="VOO", quote_type="ETF", company_name="Vanguard S&P 500 ETF"
+    )
+    verdict = screen_stock("VOO", FUNDS, get=FakeGet(vanguard))
+
+    assert verdict.status == "excluded" and not verdict.passes
+    assert verdict.business.excluded_group == "not_sharia_fund"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "iShares MSCI World Islamic UCITS ETF",
+        "SP Funds S&P Global Technology ETF",
+        "Amana Growth Fund Investor",
+        "HSBC Global Sukuk UCITS ETF",
+    ],
+)
+def test_sharia_named_fund_still_needs_a_check(name: str) -> None:
+    fund = CompanyFinancials(ticker="X", quote_type="ETF", company_name=name)
+    verdict = screen_stock("X", FUNDS, get=FakeGet(fund))
+
+    assert verdict.business.status == "doubtful"

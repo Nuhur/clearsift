@@ -479,7 +479,9 @@ function StockCard({ row }: { row: DiscoverRow }) {
           </div>
           <span className={`shrink-0 text-sm font-bold ${WORD_STYLES[row.word]}`}>{row.word}</span>
         </div>
-        {row.isFund ? (
+        {row.isFund && row.word === 'Fails' ? (
+          <p className="mt-auto text-sm text-fail">{row.reason}</p>
+        ) : row.isFund ? (
           <p className="mt-auto text-sm">
             {row.approvedFund
               ? 'On your approved list of Sharia-certified funds.'
