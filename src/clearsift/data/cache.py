@@ -6,8 +6,8 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from clearsift.data.fetcher import fetch_financials
 from clearsift.data.models import CompanyFinancials
+from clearsift.data.sec_facts import fetch_with_sec
 
 DEFAULT_DB_PATH = Path("data/cache.db")
 
@@ -28,10 +28,13 @@ _FIELDS = (
     "accounts_receivable",
     "balance_sheet_debt",
     "balance_sheet_cash",
+    "sec_form",
+    "sec_period",
+    "sec_url",
 )
 
 # bump this whenever the table changes, so old cache files get cleared out
-_SCHEMA_VERSION = 7
+_SCHEMA_VERSION = 8
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS financials (
@@ -52,6 +55,9 @@ CREATE TABLE IF NOT EXISTS financials (
     accounts_receivable REAL,
     balance_sheet_debt REAL,
     balance_sheet_cash REAL,
+    sec_form TEXT,
+    sec_period TEXT,
+    sec_url TEXT,
     fetched_at TEXT NOT NULL
 )
 """
@@ -125,7 +131,7 @@ def get_financials(
     max_age_days: int,
     market_cap_max_age_days: int,
     db_path: Path = DEFAULT_DB_PATH,
-    fetch: Callable[[str], CompanyFinancials] = fetch_financials,
+    fetch: Callable[[str], CompanyFinancials] = fetch_with_sec,
     now: datetime | None = None,
     refresh: bool = False,
 ) -> CompanyFinancials:

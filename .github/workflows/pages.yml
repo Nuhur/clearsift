@@ -40,6 +40,9 @@ jobs:
         # figures for anything still missing
         # if it gives up entirely the job fails and yesterday's site simply stays up
         run: python scripts/build_static.py --previous https://nuhur.github.io/clearsift/demo-data/
+        env:
+          # the SEC asks for a contact, set it as a repository secret. Empty uses a default
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

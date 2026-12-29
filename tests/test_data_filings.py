@@ -6,6 +6,7 @@ import httpx
 
 from clearsift.data.filings import Filing, SecClient, fetch_filings, get_filings, latest_filings
 
+AGENT = "Clearsift test@example.com"
 NOW = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
 
 SUBMISSIONS = {
@@ -94,7 +95,7 @@ def _client(calls: list[str]) -> Any:
             return httpx.Response(200, json={"0": {"cik_str": 320193, "ticker": "AAPL"}})
         return httpx.Response(200, json=SUBMISSIONS)
 
-    return lambda: SecClient(transport=httpx.MockTransport(handler))
+    return lambda: SecClient(transport=httpx.MockTransport(handler), user_agent=AGENT)
 
 
 def test_fetch_filings_looks_up_the_company_then_its_reports(tmp_path: Path) -> None:
@@ -120,7 +121,7 @@ def test_fetch_filings_unknown_ticker_or_sec_down_gives_nothing(tmp_path: Path) 
     def down(request: httpx.Request) -> httpx.Response:
         return httpx.Response(403)
 
-    broken = lambda: SecClient(transport=httpx.MockTransport(down))  # noqa: E731
+    broken = lambda: SecClient(transport=httpx.MockTransport(down), user_agent=AGENT)  # noqa: E731
     assert fetch_filings("AAPL", db_path=tmp_path / "g.db", client=broken, now=NOW) == []
 
 

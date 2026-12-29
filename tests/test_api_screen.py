@@ -569,6 +569,9 @@ def test_company_details(tmp_path: Path) -> None:
         "excluded_group": None,
         "no_data": False,
         "market_cap": 1000.0,
+        "sec_form": None,
+        "sec_period": None,
+        "sec_url": None,
     }
 
 

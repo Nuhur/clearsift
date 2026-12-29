@@ -22,7 +22,7 @@
 
 # Clearsift
 
-Clearsift checks a stock's line of business and its balance sheet against Sharia screening rules (AAOIFI, FTSE or MSCI), using free data from Yahoo Finance. It tells you whether the stock passes, why, and how much of its dividends to give to charity. It can also read your Trading 212 account and screen everything you hold. If the data is missing or out of date, the stock doesn't get in.
+Clearsift checks a stock's line of business and its balance sheet against Sharia screening rules (AAOIFI, FTSE or MSCI), using free data from Yahoo Finance, checked against the company's own SEC filing when it's listed in the US. It tells you whether the stock passes, why, and how much of its dividends to give to charity. It can also read your Trading 212 account and screen everything you hold. If the data is missing or out of date, the stock doesn't get in.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/stock-dark.png">
@@ -43,11 +43,19 @@ Clearsift checks a stock's line of business and its balance sheet against Sharia
 - Light and dark mode, keyboard search (Ctrl K or /), and it works on a phone.
 - Real company logos, loaded from free public logo services, with the ticker's letters on its sector colour when a logo can't be found.
 
-| Discover | Watchlist |
+| Discover | Halal ETFs |
 |---|---|
-| ![Discover page](docs/screenshots/discover.png) | ![Watchlist page](docs/screenshots/watchlist.png) |
-| **Portfolio (dark mode)** | **Stock page on a phone** |
-| ![Portfolio page](docs/screenshots/portfolio.png) | ![Stock page on a phone](docs/screenshots/stock-phone.png) |
+| ![Discover page](docs/screenshots/discover.png) | ![The ETF list](docs/screenshots/etfs.png) |
+| **Financials over the years** | **Halal details (dark mode)** |
+| ![Yearly sales, profit, debt and cash charts](docs/screenshots/financials.png) | ![Each screening rule as a gate](docs/screenshots/halal.png) |
+| **Watchlist** | **Portfolio (dark mode)** |
+| ![Watchlist page](docs/screenshots/watchlist.png) | ![Portfolio page](docs/screenshots/portfolio.png) |
+
+<p align="center">
+  <img src="docs/screenshots/stock-phone.png" alt="A stock page on a phone" width="300">
+  &nbsp;
+  <img src="docs/screenshots/discover-phone.png" alt="Discover on a phone in dark mode" width="300">
+</p>
 
 The screenshots use made-up figures from the demo server, not real data or a real account.
 
@@ -56,6 +64,7 @@ The screenshots use made-up figures from the demo server, not real data or a rea
 | Part | What it uses | Notes |
 |---|---|---|
 | Screening engine | Python 3.12, yfinance, SQLite | Fail-closed rules, limits read from `config.yaml`, exact decimal maths for purification |
+| Company filings | SEC EDGAR XBRL and submissions APIs | US companies' figures read from their own annual report and combined with Yahoo's in the stricter direction, plus direct links to the latest 10-K and 10-Q |
 | API | FastAPI, Pydantic | Read-only apart from saving the Trading 212 key, bound to 127.0.0.1, also serves the built web app |
 | Web app | React 19, TypeScript, Tailwind CSS 4, Vite | Design tokens for light and dark, TradingView Lightweight Charts |
 | Trading 212 | httpx | Read-only key, no code that can place orders |
@@ -268,6 +277,16 @@ Each standard sets limits on:
 
 Counting leases and ordinary cash makes Clearsift slightly stricter than the standards themselves. Every ratio has to be strictly below its limit.
 
+### Checking against the SEC filing
+
+Every US-listed company files its accounts with the SEC in a machine-readable form (XBRL). For those, Clearsift reads total assets, revenue, debt, cash, receivables and interest income straight from the latest annual report, then combines them with Yahoo's:
+
+- **Total assets and revenue**, the figures the ratios divide by, come from the filing.
+- **Debt, cash, receivables and interest income** take the larger of the two, so a stock can never get through on the more flattering number.
+- **Interest income** that Yahoo is missing, or only has for an older year, is filled in from the filing.
+
+The stock page says which filing it was checked against and links to it. Companies listed elsewhere, and ones that report in IFRS, are screened on Yahoo's figures alone. Set `SEC_USER_AGENT` in `.env` to a name and contact email, which the SEC asks every program to give.
+
 | Standard | Divided by | Debt | Cash | Receivables + cash | Impermissible income |
 |---|---|---|---|---|---|
 | AAOIFI (default) | market cap | 30% | 30% | not checked | 5% |
@@ -301,7 +320,7 @@ Percentages and amounts always round up, so you never give less than you should.
 
 ## Limitations
 
-- **Free data:** Yahoo Finance data can be incomplete or wrong. Clearsift excludes what it can't trust, but it can't catch every mistake.
+- **Free data:** Yahoo Finance data can be incomplete or wrong. US companies are checked against their SEC filing, and Clearsift excludes what it can't trust, but it can't catch every mistake.
 - **Interest income only:** it's the only impermissible income measured. Income from other sources, like a side business, isn't counted, so treat the purification figure as a minimum.
 - **Undisclosed interest income:** some companies don't report it. Those stocks are doubtful and need checking by hand.
 - **Not advice:** Clearsift is not financial advice or a religious ruling. Check important decisions with a qualified scholar or adviser.
@@ -343,7 +362,7 @@ GitHub Actions runs all of these on every push.
 
 ### The live demo
 
-`.github/workflows/pages.yml` publishes the demo to GitHub Pages on every push to main and every morning. It screens the Discover list with `scripts/build_static.py`, saves the results as JSON, and builds the web app with `npm run build:site`, which reads those files instead of calling a server. The portfolio page shows the made-up account from the demo server, never a real one. If Yahoo Finance blocks the build, it falls back to made-up figures and the banner says so.
+`.github/workflows/pages.yml` publishes the demo to GitHub Pages on every push to main and every morning. It screens the Discover list with `scripts/build_static.py`, saves the results as JSON, and builds the web app with `npm run build:site`, which reads those files instead of calling a server. The portfolio page shows the made-up account from the demo server, never a real one. If Yahoo Finance throttles the build, it backs off and retries, keeps yesterday's figures for anything still missing, and if more than half is missing the job fails and yesterday's site stays up.
 
 ### Screenshots
 
@@ -354,7 +373,7 @@ GitHub Actions runs all of these on every push.
 ```
 src/clearsift/
   api/          FastAPI app, read-only apart from the key form, serves the built web app too
-  data/         Yahoo Finance fetching and the SQLite caches
+  data/         Yahoo Finance and SEC fetching, and the SQLite caches
   screening/    business activity, ratio checks, purification
   t212/         read-only Trading 212 client and ticker conversion
   cli.py        clearsift screen, portfolio and serve

@@ -30,6 +30,10 @@ class CompanyFinancials:
     accounts_receivable: float | None = None
     balance_sheet_debt: float | None = None
     balance_sheet_cash: float | None = None
+    # set when the figures were checked against the company's SEC annual report
+    sec_form: str | None = None
+    sec_period: str | None = None
+    sec_url: str | None = None
     fetched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @property
@@ -44,5 +48,6 @@ class CompanyFinancials:
         return all(
             getattr(self, f.name) is None
             for f in fields(self)
-            if f.name not in ("ticker", "company_name", "fetched_at")
+            if f.name
+            not in ("ticker", "company_name", "fetched_at", "sec_form", "sec_period", "sec_url")
         )

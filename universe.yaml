@@ -77,7 +77,7 @@ funds_london: [
 funds_elsewhere: [
   WSHR.NE, ISLM.AX, HHIF.AX, HJHI.AX, SKUK.AX,
   0821EA.KL, 0824EA.KL, 0827EA.KL, 0839EA.KL,
-  STXSHA.JO, SHARIABEES.NS, Z30KP.IS,
+  STXSHA.JO, SHARIABEES.NS,
 ]
 
 # Popular ordinary ETFs, so people can search them and see why they fail. None of these

@@ -50,6 +50,7 @@ export function SievePanel({
       <p className="mt-1 text-muted">
         Each rule is a gate. The dark line is the limit, and the dot is where {ticker} sits.
       </p>
+      <SourceLine verdict={verdict} />
       {/* the thread runs down through the middle of the circles */}
       <ol className="relative mt-7 space-y-7 before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-line3">
         <Row word={business.word}>
@@ -138,4 +139,33 @@ function Row({ word, children }: { word: OutcomeWord; children: ReactNode }) {
 
 function Word({ word }: { word: OutcomeWord }) {
   return <p className={`text-right text-sm font-bold ${WORDS[word]}`}>{word}</p>
+}
+
+/** Where the figures came from, and the filing they were checked against. */
+function SourceLine({ verdict }: { verdict: ComparisonOut }) {
+  const { sec_form: form, sec_period: period, sec_url: url } = verdict.details
+  if (verdict.details.is_fund || verdict.details.no_data) return null
+  if (!form || !period || !url) {
+    return <p className="mt-2 text-sm text-muted">Figures from Yahoo Finance.</p>
+  }
+  const year = new Date(`${period}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  return (
+    <p className="mt-2 rounded-xl bg-passbg px-3 py-2 text-sm text-ink">
+      Checked against its{' '}
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-bold underline underline-offset-4"
+      >
+        {form} for the year to {year}
+      </a>{' '}
+      on the SEC's site. Where it and Yahoo Finance differ, the stricter figure is used.
+    </p>
+  )
 }

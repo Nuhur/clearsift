@@ -41,6 +41,10 @@ export interface CompanyOut {
   no_data: boolean
   // only used to suggest similar-sized companies, older files leave it out
   market_cap?: number | null
+  // the SEC annual report the figures were checked against
+  sec_form?: string | null
+  sec_period?: string | null
+  sec_url?: string | null
 }
 
 export interface VerdictOut {

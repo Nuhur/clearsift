@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from dotenv import dotenv_values
 
 DEFAULT_FILINGS_PATH = Path("data/filings.db")
 # a new report comes out a few times a year, so a day old is plenty fresh
@@ -87,8 +88,10 @@ def latest_filings(cik: int, submissions: dict[str, Any]) -> list[Filing]:
 class SecClient:
     """Reads the SEC's free EDGAR data. Only GETs, and nothing about you is sent."""
 
-    def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
-        agent = os.environ.get("SEC_USER_AGENT", "").strip() or DEFAULT_USER_AGENT
+    def __init__(
+        self, transport: httpx.BaseTransport | None = None, user_agent: str | None = None
+    ) -> None:
+        agent = user_agent or _configured_agent() or DEFAULT_USER_AGENT
         self._http = httpx.Client(
             transport=transport,
             timeout=15.0,
@@ -102,6 +105,14 @@ class SecClient:
 
     def close(self) -> None:
         self._http.close()
+
+
+def _configured_agent() -> str:
+    # read just this one setting from .env, without loading anything else into the process
+    agent = os.environ.get("SEC_USER_AGENT", "").strip()
+    if not agent and Path(".env").is_file():
+        agent = (dotenv_values(".env").get("SEC_USER_AGENT") or "").strip()
+    return agent
 
 
 def fetch_filings(
@@ -193,7 +204,8 @@ def _save(db_path: Path, key: str, body: Any, now: datetime) -> None:
 
 def _connect(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    # several screens run at once, so wait for each other instead of failing
+    conn = sqlite3.connect(db_path, timeout=30)
     if conn.execute("PRAGMA user_version").fetchone()[0] != _SCHEMA_VERSION:
         conn.execute("DROP TABLE IF EXISTS cache")
         conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")

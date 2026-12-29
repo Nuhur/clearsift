@@ -11,12 +11,21 @@ const out = join(repo, 'docs', 'screenshots')
 const base = 'http://127.0.0.1:8000'
 
 const SHOTS = [
-  { name: 'discover', path: '/', theme: 'light' },
+  { name: 'discover', path: '/', theme: 'light', height: 1200 },
+  { name: 'etfs', path: '/?kind=etfs', theme: 'light', height: 1200 },
   { name: 'stock-light', path: '/stock/AAPL', theme: 'light' },
   { name: 'stock-dark', path: '/stock/AAPL', theme: 'dark' },
-  { name: 'watchlist', path: '/watchlist?tickers=AAPL,MSFT,NVDA,XOM,JPM,BUD,IGDA.L', theme: 'light' },
-  { name: 'portfolio', path: '/portfolio', theme: 'dark' },
-  { name: 'stock-phone', path: '/stock/MSFT', theme: 'light', width: 390, height: 844 },
+  { name: 'financials', path: '/stock/MSFT?tab=financials', theme: 'light', height: 1300 },
+  { name: 'halal', path: '/stock/MSFT?tab=halal', theme: 'dark', height: 1200 },
+  {
+    name: 'watchlist',
+    path: '/watchlist?tickers=AAPL,MSFT,NVDA,XOM,JPM,BUD,IGDA.L',
+    theme: 'light',
+    height: 1200,
+  },
+  { name: 'portfolio', path: '/portfolio', theme: 'dark', height: 1200 },
+  { name: 'stock-phone', path: '/stock/MSFT', theme: 'light', width: 390, height: 844, phone: true },
+  { name: 'discover-phone', path: '/', theme: 'dark', width: 390, height: 844, phone: true },
 ]
 
 function python() {
@@ -52,6 +61,8 @@ try {
     const context = await browser.newContext({
       viewport: { width: shot.width ?? 1440, height: shot.height ?? 1000 },
       deviceScaleFactor: 2,
+      isMobile: shot.phone ?? false,
+      hasTouch: shot.phone ?? false,
       colorScheme: shot.theme,
       reducedMotion: 'reduce',
     })
@@ -59,7 +70,9 @@ try {
     await page.goto(base + shot.path)
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(800)
-    await page.screenshot({ path: join(out, `${shot.name}.png`), fullPage: !shot.width })
+    // the hero shot shows the whole page, the rest just what fits on a screen
+    const fullPage = shot.name.startsWith('stock-') && !shot.phone
+    await page.screenshot({ path: join(out, `${shot.name}.png`), fullPage })
     await context.close()
     console.log(`saved docs/screenshots/${shot.name}.png`)
   }

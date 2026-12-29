@@ -54,6 +54,10 @@ class CompanyOut(BaseModel):
     no_data: bool
     # used to suggest similar-sized companies, not screened on here
     market_cap: float | None = None
+    # the SEC annual report the figures were checked against, when there is one
+    sec_form: str | None = None
+    sec_period: dt.date | None = None
+    sec_url: str | None = None
 
 
 class VerdictOut(BaseModel):
@@ -323,7 +327,17 @@ def company_out(verdict: StockVerdict) -> CompanyOut:
         excluded_group=verdict.business.excluded_group,
         no_data=financials.has_no_data,
         market_cap=financials.market_cap,
+        sec_form=financials.sec_form,
+        sec_period=_iso_date(financials.sec_period),
+        sec_url=financials.sec_url,
     )
+
+
+def _iso_date(text: str | None) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat(text) if text else None
+    except ValueError:
+        return None
 
 
 def _purification_year(verdict: StockVerdict) -> int | None:

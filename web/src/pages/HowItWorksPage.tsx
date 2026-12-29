@@ -124,6 +124,11 @@ export function HowItWorksPage() {
               </tbody>
             </table>
           </div>
+          <p>
+            For US-listed companies, the figures are checked against the annual report they file
+            with the SEC. Where the filing and Yahoo Finance differ, the stricter one is used, so a
+            stock never gets through on the more flattering number.
+          </p>
           <p className="text-muted">
             Clearsift goes by AAOIFI, the standard most scholars and Islamic banks use. The stock
             page also shows what FTSE and MSCI, used by many Islamic index funds, would say.
