@@ -68,7 +68,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         if (event.target === dialog.current) onClose()
       }}
       aria-label="Search stocks and funds"
-      className="palette m-auto mt-[10vh] w-[min(38rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-body shadow-[0_24px_60px_-12px_rgb(0_0_0/0.35)]"
+      className="palette m-auto mt-[10vh] w-[min(38rem,calc(100vw-2rem))] max-sm:mt-3 max-sm:w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-body shadow-[0_24px_60px_-12px_rgb(0_0_0/0.35)]"
     >
       <div className="flex items-center gap-3 border-b border-line2 px-4">
         <SearchIcon />

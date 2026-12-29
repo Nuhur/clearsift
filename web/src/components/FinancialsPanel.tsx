@@ -77,7 +77,7 @@ export function FinancialsPanel({
             profit, with debt that isn't climbing faster, is what most long-term investors look for.
           </p>
           {debt !== null && <p className="mt-2 font-medium text-ink">{debt}</p>}
-          <div className="mt-6 grid gap-x-8 gap-y-10 sm:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2">
             {charts.map((chart) => (
               <Bars key={chart.key} chart={chart} currency={currency} />
             ))}

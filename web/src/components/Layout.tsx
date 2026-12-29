@@ -58,7 +58,8 @@ export function Layout() {
   }, [pathname])
 
   return (
-    <div className="flex min-h-screen flex-col">
+    // on a phone the tab bar sits over the bottom, so leave room for it
+    <div className="flex min-h-screen flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
       <a
         href="#main"
         className="sr-only rounded-md bg-surface px-4 py-3 text-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
@@ -75,12 +76,12 @@ export function Layout() {
           <Link
             to="/"
             aria-label="Clearsift home"
-            className="flex h-11 items-center gap-2 text-xl font-extrabold text-ink max-[400px]:hidden"
+            className="flex h-11 items-center gap-2 text-xl font-extrabold text-ink"
           >
             <SieveMark />
-            <span className="hidden sm:inline">clearsift</span>
+            <span>clearsift</span>
           </Link>
-          <nav aria-label="Main">
+          <nav aria-label="Main" className="hidden sm:block">
             <ul className="flex gap-0.5 sm:gap-1">
               <li>
                 {/* end, or every page would count as being under / */}
@@ -106,7 +107,7 @@ export function Layout() {
               onClick={() => setSearching(true)}
               aria-label="Search stocks"
               aria-keyshortcuts="Control+K Meta+K /"
-              className="flex size-10 items-center justify-center gap-3 rounded-full text-muted hover:bg-track hover:text-ink sm:h-10 sm:w-60 sm:justify-start sm:rounded-lg sm:border sm:border-line sm:bg-paper sm:px-3 sm:hover:bg-paper"
+              className="flex size-10 max-sm:hidden items-center justify-center gap-3 rounded-full text-muted hover:bg-track hover:text-ink sm:h-10 sm:w-60 sm:justify-start sm:rounded-lg sm:border sm:border-line sm:bg-paper sm:px-3 sm:hover:bg-paper"
             >
               <SearchIcon />
               <span className="hidden sm:inline">Search stocks</span>
@@ -138,7 +139,96 @@ export function Layout() {
           <p>Not financial or religious advice. Ask a qualified scholar for rulings.</p>
         </div>
       </footer>
+      <TabBar onSearch={() => setSearching(true)} />
       <CommandPalette open={searching} onClose={() => setSearching(false)} />
     </div>
+  )
+}
+
+function tabClass({ isActive }: { isActive: boolean }): string {
+  return `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-bold ${
+    isActive ? 'text-ink' : 'text-muted'
+  }`
+}
+
+const ICON = 'size-6'
+
+/** The phone's tab bar, where thumbs can reach it. */
+function TabBar({ onSearch }: { onSearch: () => void }) {
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden"
+    >
+      <ul className="flex">
+        <li className="flex flex-1">
+          <NavLink to="/" end className={tabClass}>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className={ICON}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="m15.5 8.5-2 5-5 2 2-5z" />
+            </svg>
+            Discover
+          </NavLink>
+        </li>
+        <li className="flex flex-1">
+          <NavLink to="/watchlist" className={tabClass}>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className={ICON}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            >
+              <path d="m12 3 2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.8z" />
+            </svg>
+            Watchlist
+          </NavLink>
+        </li>
+        <li className="flex flex-1">
+          <NavLink to="/portfolio" className={tabClass}>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className={ICON}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="7" width="18" height="13" rx="2" />
+              <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12h18" />
+            </svg>
+            Portfolio
+          </NavLink>
+        </li>
+        <li className="flex flex-1">
+          <button type="button" onClick={onSearch} className={tabClass({ isActive: false })}>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className={ICON}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m16.5 16.5 4 4" />
+            </svg>
+            Search
+          </button>
+        </li>
+      </ul>
+    </nav>
   )
 }

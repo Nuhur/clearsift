@@ -14,16 +14,10 @@ export function StarButton({ ticker, withText = false }: { ticker: string; withT
         event.stopPropagation()
         toggleWatch(ticker)
       }}
-      aria-label={
-        withText
-          ? undefined
-          : watched
-            ? `Remove ${ticker} from watchlist`
-            : `Add ${ticker} to watchlist`
-      }
+      aria-label={watched ? `Remove ${ticker} from watchlist` : `Add ${ticker} to watchlist`}
       className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full ${
         withText
-          ? 'border border-line bg-surface px-4 font-bold hover:border-line3'
+          ? 'border border-line bg-surface font-bold hover:border-line3 sm:px-4'
           : 'hover:bg-track'
       } ${watched ? 'text-warn' : 'text-muted hover:text-ink'}`}
     >
@@ -39,7 +33,10 @@ export function StarButton({ ticker, withText = false }: { ticker: string; withT
         <path d="m10 2.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2-3.8-3.6 5.2-.7z" />
       </svg>
       {withText && (
-        <span className={watched ? 'text-ink' : ''}>{watched ? 'On your watchlist' : 'Watch'}</span>
+        // just the star on a phone, so the company name keeps its room
+        <span aria-hidden="true" className={`hidden sm:inline ${watched ? 'text-ink' : ''}`}>
+          {watched ? 'On your watchlist' : 'Watch'}
+        </span>
       )}
     </button>
   )

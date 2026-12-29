@@ -85,7 +85,8 @@ export function PricePanel({
         <div
           role="radiogroup"
           aria-label="Price range"
-          className="inline-flex max-w-full overflow-x-auto rounded-full bg-paper p-1"
+          // on a phone the ranges share the full width, so all of them fit without scrolling
+          className="flex w-full rounded-full bg-paper p-1 sm:inline-flex sm:w-auto"
         >
           {ranges.map((option) => (
             <button
@@ -97,7 +98,7 @@ export function PricePanel({
                 setRange(option)
                 setHovered(null)
               }}
-              className={`h-9 min-w-11 shrink-0 rounded-full px-3 text-sm font-bold ${
+              className={`h-10 min-w-0 flex-1 rounded-full px-1 text-sm font-bold sm:h-9 sm:min-w-11 sm:flex-none sm:px-3 ${
                 option === range
                   ? 'bg-surface text-ink ring-1 ring-line'
                   : 'text-muted hover:text-ink'

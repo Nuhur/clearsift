@@ -395,7 +395,7 @@ function Top({ children }: { children: ReactNode }) {
 
 function Columns({ children }: { children: ReactNode }) {
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
       {children}
     </div>
   )

@@ -31,7 +31,7 @@ function Tile({
         event.preventDefault()
         onGo(to)
       }}
-      className="group flex min-w-0 flex-col gap-1 rounded-2xl border border-line bg-surface p-4 hover:border-line3 sm:p-5"
+      className="group flex min-w-0 flex-col gap-1 rounded-2xl border border-line bg-surface p-3.5 hover:border-line3 sm:p-5"
     >
       <span className="flex items-center justify-between gap-2 text-sm text-muted">
         {label}
@@ -49,7 +49,7 @@ function Tile({
         </svg>
       </span>
       <span
-        className={`text-xl leading-tight font-extrabold tracking-[-0.02em] sm:text-2xl ${mainClass}`}
+        className={`text-lg leading-tight font-extrabold tracking-[-0.02em] sm:text-2xl ${mainClass}`}
       >
         {main}
       </span>

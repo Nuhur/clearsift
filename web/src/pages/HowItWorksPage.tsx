@@ -59,7 +59,7 @@ export function HowItWorksPage() {
         </p>
       </div>
 
-      <div className="mt-10 grid items-start gap-6 lg:grid-cols-2">
+      <div className="mt-10 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <Section id="business" title="First, what the business does">
           <p>
             A company whose main business is haram is out, however good its figures look. That
@@ -82,7 +82,21 @@ export function HowItWorksPage() {
             Even a halal business can carry a lot of interest-bearing debt, or keep its money in
             interest-earning accounts. Scholars allow a little of this, up to these limits:
           </p>
-          <div className="-mx-1 overflow-x-auto">
+          {/* a phone gets one card per rule, the table needs more width than it has */}
+          <dl className="space-y-3 sm:hidden">
+            {LIMITS.map((row) => (
+              <div key={row.rule} className="rounded-xl bg-paper p-3">
+                <dt className="font-bold text-ink">{row.rule}</dt>
+                <dd className="mt-1 text-sm">
+                  <span className="font-bold">AAOIFI:</span> {row.aaoifi}
+                </dd>
+                <dd className="text-sm">
+                  <span className="font-bold">FTSE and MSCI:</span> {row.index}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="-mx-1 hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[30rem] text-left text-sm">
               <thead className="text-muted">
                 <tr>

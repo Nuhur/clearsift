@@ -142,7 +142,7 @@ function Result({
         </div>
       )}
 
-      <div className="mt-10 grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      <div className="mt-10 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <section aria-labelledby="holdings" className={`${PANEL} overflow-hidden`}>
           <div className="flex items-baseline justify-between gap-4 px-5 pt-5 pb-3 sm:px-6">
             <h2 id="holdings" className={PANEL_TITLE}>
@@ -401,7 +401,7 @@ function Loading() {
       <Block className="h-11 w-[min(36rem,80vw)] sm:h-16" />
       <Block className="mt-5 h-5 w-[min(30rem,70vw)]" />
       <Block className="mt-12 h-2.5 w-full rounded-full" />
-      <div className="mt-10 grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      <div className="mt-10 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <div className={`${PANEL} space-y-5 p-6`}>
           {[0, 1, 2, 3].map((row) => (
             <Block key={row} className="h-10 w-full" />

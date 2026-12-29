@@ -347,10 +347,12 @@ function Row({
             size="sm"
           />
           <div className="min-w-0">
-            <p className="font-extrabold break-words text-ink">{result.ticker}</p>
+            <p className="font-extrabold text-ink">{result.ticker}</p>
             {name !== null && name !== result.ticker && (
               <p className="truncate text-sm text-muted">{name}</p>
             )}
+            {/* on a phone the reason sits under the name, so the ticker keeps its room */}
+            <p className="mt-1 text-sm text-muted sm:hidden">{reason}</p>
           </div>
         </div>
         <div className="order-last col-span-2 min-w-0 self-center sm:order-none sm:col-span-1">
@@ -358,10 +360,10 @@ function Row({
             <Middle result={result} standard={standard} compare={compare} phase={phase} />
           )}
         </div>
-        <div className="flex items-start justify-end gap-2 text-right sm:justify-between sm:text-left">
+        <div className="-mt-2.5 -mr-2 flex items-start justify-end gap-1 text-right sm:mt-0 sm:mr-0 sm:justify-between sm:gap-2 sm:text-left">
           <div className="min-w-0">
-            <p className={`font-bold ${ROW_WORDS[word]}`}>{word}</p>
-            <p className="text-sm text-muted">{reason}</p>
+            <p className={`font-bold whitespace-nowrap ${ROW_WORDS[word]}`}>{word}</p>
+            <p className="hidden text-sm text-muted sm:block">{reason}</p>
           </div>
           <StarButton ticker={result.ticker} />
         </div>

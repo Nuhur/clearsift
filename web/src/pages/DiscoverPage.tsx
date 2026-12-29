@@ -263,7 +263,7 @@ function TickerSearch({ rows }: { rows: DiscoverRow[] }) {
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
-          placeholder="Search a company, fund or ticker, halal or not"
+          placeholder="Search a company, fund or ticker"
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="search"
@@ -272,7 +272,8 @@ function TickerSearch({ rows }: { rows: DiscoverRow[] }) {
         <button
           type="submit"
           disabled={ticker === null && items.length === 0}
-          className="min-h-11 shrink-0 rounded-full bg-action px-5 font-bold text-white hover:brightness-110 disabled:opacity-50"
+          // the keyboard's search key does the same on a phone, so the box keeps the width
+          className="hidden min-h-11 shrink-0 rounded-full bg-action px-5 font-bold text-white hover:brightness-110 disabled:opacity-50 sm:block"
         >
           Check it
         </button>

@@ -44,7 +44,7 @@ export function ConnectT212({
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
       <section className={`${PANEL} p-5 sm:p-6`} aria-labelledby="make-key">
         <h2 id="make-key" className={PANEL_TITLE}>
           Make a read-only key
