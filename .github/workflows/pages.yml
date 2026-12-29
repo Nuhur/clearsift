@@ -13,10 +13,11 @@ permissions:
   pages: write
   id-token: write
 
-# only one deploy at a time, and a newer one wins
+# only one deploy at a time. A new push replaces a build that's running, but the daily
+# rebuild waits its turn instead, since it would only build the same code again
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build:
