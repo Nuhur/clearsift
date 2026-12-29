@@ -39,6 +39,8 @@ export interface CompanyOut {
   excluded_group: string | null
   // yfinance gave nothing at all
   no_data: boolean
+  // only used to suggest similar-sized companies, older files leave it out
+  market_cap?: number | null
 }
 
 export interface VerdictOut {
@@ -111,6 +113,30 @@ export interface DiscoverOut {
   done: number
   total: number
   results: ScreenResult[]
+  // what started or stopped getting through since an earlier day, once there is one
+  changes?: ChangesOut | null
+}
+
+export interface ChangesOut {
+  // YYYY-MM-DD
+  since: string
+  started: string[]
+  stopped: string[]
+}
+
+export interface YearOut {
+  year: number
+  revenue: number | null
+  net_income: number | null
+  total_debt: number | null
+  cash: number | null
+}
+
+export interface SetupOut {
+  connected: boolean
+  env: 'demo' | 'live' | null
+  // false on the website, where nothing can be saved
+  can_change: boolean
 }
 
 export interface PricePointOut {
@@ -153,6 +179,13 @@ export interface StatsOut {
   target_high: number | null
   analysts: number | null
   recommendation: string | null
+  // older servers and website files leave these out
+  website?: string | null
+  country?: string | null
+  // the currency the reports are in, which can differ from the share price's
+  financial_currency?: string | null
+  // YYYY-MM-DD, only when it's still to come
+  earnings_date?: string | null
 }
 
 export interface NewsItemOut {
@@ -172,6 +205,7 @@ export interface StockDetailOut {
   intraday?: IntradayPointOut[]
   stats?: StatsOut | null
   news?: NewsItemOut[]
+  history?: YearOut[]
 }
 
 export interface HoldingValuesOut {
@@ -192,10 +226,29 @@ export interface HoldingOut {
   values: HoldingValuesOut | null
 }
 
+export interface PurifyLineOut {
+  ticker: string
+  received: number
+  give: number
+}
+
+export interface PurificationDueOut {
+  // YYYY-MM-DD, a year back
+  since: string
+  // null when the dividends came in more than one currency
+  currency: string | null
+  total: number | null
+  lines: PurifyLineOut[]
+  // dividends from stocks no longer held
+  left_out: number
+}
+
 export interface PortfolioOut {
   holdings: HoldingOut[]
   summary: string
   review: string[]
+  // only with amounts shown
+  purification?: PurificationDueOut | null
 }
 
 export interface HealthOut {
@@ -299,6 +352,67 @@ export function getPortfolio(
   )
 }
 
+/** Whether a Trading 212 key is saved, never the key itself. */
+export function getSetup(signal?: AbortSignal): Promise<SetupOut> {
+  if (IS_STATIC) return Promise.resolve({ connected: false, env: null, can_change: false })
+  return get('/api/setup', {}, signal)
+}
+
+export interface T212KeyIn {
+  key: string
+  secret: string
+  env: 'demo' | 'live'
+}
+
+/** Check a read-only Trading 212 key and save it on this computer. */
+export function saveT212Key(body: T212KeyIn): Promise<SetupOut> {
+  return send('POST', '/api/setup/t212', body)
+}
+
+/** Forget the saved Trading 212 key. */
+export function removeT212Key(): Promise<SetupOut> {
+  return send('DELETE', '/api/setup/t212')
+}
+
+// the only requests that change anything: saving or removing the key on this computer
+async function send<T>(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  if (IS_STATIC)
+    throw new ApiError('The website never takes a key', 'Run Clearsift on your computer.')
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method,
+      // the server refuses these without this header, which other sites can't add
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Clearsift-Setup': '1',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      // never stored by the browser or sent anywhere else
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+  } catch {
+    throw new ApiError("Can't reach Clearsift", START_HINT)
+  }
+  let parsed: unknown = null
+  try {
+    parsed = await response.json()
+  } catch {
+    // not JSON, dealt with below
+  }
+  if (!response.ok) {
+    const message = messageOf(parsed)
+    throw new ApiError(
+      message === null ? `Clearsift sent back an error (${response.status})` : sentence(message),
+      'Check the key and secret, then try again.',
+      response.status,
+    )
+  }
+  return parsed as T
+}
+
 async function get<T>(path: string, params: Params, signal?: AbortSignal): Promise<T> {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -359,7 +473,7 @@ export function errorFor(status: number, body: unknown): ApiError {
 
 function hintFor(status: number, message: string): string {
   if (message.startsWith('Trading 212 error: missing')) {
-    return 'Add your Trading 212 key and secret to .env (see .env.example), then restart clearsift serve.'
+    return 'Connect your Trading 212 account below with a read-only key.'
   }
   if (message.startsWith('Trading 212 error:')) {
     return 'Check your Trading 212 key in .env, or try again in a minute.'

@@ -139,6 +139,7 @@ def _client(tmp_path: Path, make_client: Any, get: Any = None) -> TestClient:
         get_day=lambda t, **k: [],
         get_key_stats=_quiet,
         get_headlines=lambda t, **k: [],
+        get_years=lambda t, **k: [],
     )
     return TestClient(app, raise_server_exceptions=False)
 
@@ -284,6 +285,7 @@ def test_portfolio_no_positions(tmp_path: Path) -> None:
         "holdings": [],
         "summary": "0 holdings: 0 pass, 0 fail, 0 not checked",
         "review": [],
+        "purification": None,
     }
 
 
@@ -373,3 +375,69 @@ def test_portfolio_screening_error(tmp_path: Path) -> None:
 
     assert response.status_code == 500
     assert response.json() == {"message": "screening error: bad mapping"}
+
+
+class PayingClient(FakeClient):
+    """Also hands back a dividend history."""
+
+    def __init__(self, positions: list[Position], dividends: list[Any]) -> None:
+        super().__init__(positions)
+        self._dividends = dividends
+
+    def dividends(self) -> list[Any]:
+        return self._dividends
+
+
+def _paid(ticker: str, amount: float, days_ago: int, currency: str = "GBP") -> Any:
+    from datetime import UTC, datetime, timedelta
+
+    from clearsift.t212.models import Dividend
+
+    return Dividend(
+        ticker, amount, currency, None, None, datetime.now(UTC) - timedelta(days=days_ago)
+    )
+
+
+def test_portfolio_adds_up_purification_from_the_last_year(tmp_path: Path) -> None:
+    dividends = [
+        _paid("MSFT_US_EQ", 10.0, 30),
+        _paid("MSFT_US_EQ", 5.0, 200),
+        # too long ago to count
+        _paid("MSFT_US_EQ", 99.0, 500),
+        # sold since, so there's nothing to work it out from
+        _paid("GONE_US_EQ", 3.0, 20),
+    ]
+    client = _client(tmp_path, lambda: PayingClient([MSFT], dividends))
+
+    due = client.get("/api/portfolio", params={"show_values": "true"}).json()["purification"]
+
+    [line] = due["lines"]
+    assert line["ticker"] == "MSFT_US_EQ" and line["received"] == 15.0
+    assert 0 < line["give"] < 15.0
+    assert due["total"] == line["give"] and due["currency"] == "GBP"
+    assert due["left_out"] == 1
+
+
+def test_portfolio_purification_needs_amounts_shown(tmp_path: Path) -> None:
+    client = _client(tmp_path, lambda: PayingClient([MSFT], [_paid("MSFT_US_EQ", 10.0, 30)]))
+
+    response = client.get("/api/portfolio")
+
+    assert response.json()["purification"] is None
+
+
+def test_portfolio_purification_won_t_add_up_mixed_currencies(tmp_path: Path) -> None:
+    dividends = [_paid("MSFT_US_EQ", 10.0, 30, "GBP"), _paid("MSFT_US_EQ", 10.0, 60, "USD")]
+    client = _client(tmp_path, lambda: PayingClient([MSFT], dividends))
+
+    due = client.get("/api/portfolio", params={"show_values": "true"}).json()["purification"]
+
+    assert due["total"] is None and due["currency"] is None
+
+
+def test_portfolio_still_loads_when_dividends_fail(tmp_path: Path) -> None:
+    client = _client(tmp_path, lambda: FakeClient([MSFT]))
+
+    body = client.get("/api/portfolio", params={"show_values": "true"}).json()
+
+    assert body["purification"] is None and len(body["holdings"]) == 1

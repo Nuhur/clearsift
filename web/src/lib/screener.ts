@@ -6,7 +6,6 @@ import { STANDARDS, type StandardName, parseStandard } from './standards'
 
 // matches MAX_TICKERS in api/app.py, which refuses anything over it
 export const MAX_TICKERS = 20
-export const DEFAULT_TICKERS = ['AAPL', 'MSFT', 'JPM']
 
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five']
 
@@ -71,11 +70,6 @@ export function screenerSearch(state: ScreenerUrl): string {
 }
 
 /** Where the Screener nav link goes, keeping the current screen when you're already on it. */
-export function screenerLink(pathname: string, search: string): string {
-  // the page keeps showing its results, so the link has to keep the URL that matches them
-  return pathname === '/screener' ? `/screener${search}` : '/screener'
-}
-
 /** Whether two ticker lists are the same, in the same order. */
 export function sameTickers(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((ticker, index) => ticker === b[index])

@@ -12,7 +12,9 @@ import './index.css'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PortfolioPage } from './pages/PortfolioPage'
-import { ScreenerPage } from './pages/ScreenerPage'
+import { HowItWorksPage } from './pages/HowItWorksPage'
+import { OldScreener } from './pages/OldScreener'
+import { WatchlistPage } from './pages/WatchlistPage'
 import { StockPage } from './pages/StockPage'
 
 const router = createBrowserRouter(
@@ -23,7 +25,10 @@ const router = createBrowserRouter(
       children: [
         { index: true, element: <DiscoverPage /> },
         { path: 'portfolio', element: <PortfolioPage /> },
-        { path: 'screener', element: <ScreenerPage /> },
+        { path: 'watchlist', element: <WatchlistPage /> },
+        { path: 'how-it-works', element: <HowItWorksPage /> },
+        // the screener became the watchlist, so old links still land somewhere that works
+        { path: 'screener', element: <OldScreener /> },
         { path: 'stock/:ticker', element: <StockPage /> },
         { path: '*', element: <NotFoundPage /> },
       ],

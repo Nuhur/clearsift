@@ -145,9 +145,7 @@ def test_fetch_positions_closes_client_on_error() -> None:
 def test_screen_holdings_converts_and_screens(config: ScreeningConfig) -> None:
     get = FakeGet({"MSFT": GOOD, "VOD.L": GOOD})
 
-    holdings = screen_holdings(
-        [_position("MSFT_US_EQ"), _position("VODl_EQ")], config, get=get
-    )
+    holdings = screen_holdings([_position("MSFT_US_EQ"), _position("VODl_EQ")], config, get=get)
 
     assert get.calls == ["MSFT", "VOD.L"]
     assert [(h.yahoo, h.title) for h in holdings] == [

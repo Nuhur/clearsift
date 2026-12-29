@@ -13,7 +13,6 @@ import {
   rowResult,
   sameTickers,
   screenHeadline,
-  screenerLink,
   screenerSearch,
   rowStatus,
   shortWord,
@@ -270,23 +269,6 @@ describe('fundText', () => {
   it('says whether the fund is approved', () => {
     expect(fundText(verdict({}, { is_fund: true, approved_fund: true }))).toBe('Approved fund')
     expect(fundText(verdict({}, { is_fund: true }))).toBe('Fund not on your approved list')
-  })
-})
-
-describe('screenerLink', () => {
-  it('keeps the current screen when already on the screener', () => {
-    expect(screenerLink('/screener', '?tickers=AAPL,MSFT&standard=ftse')).toBe(
-      '/screener?tickers=AAPL,MSFT&standard=ftse',
-    )
-  })
-
-  it('is just the screener with nothing to keep', () => {
-    expect(screenerLink('/screener', '')).toBe('/screener')
-  })
-
-  it('starts fresh from any other page', () => {
-    expect(screenerLink('/stock/AAPL', '?standard=ftse')).toBe('/screener')
-    expect(screenerLink('/', '')).toBe('/screener')
   })
 })
 

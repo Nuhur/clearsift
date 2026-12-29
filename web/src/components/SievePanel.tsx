@@ -11,6 +11,7 @@ import {
   valuePercent,
 } from '../lib/ratios'
 import { type SlidePhase, useSlideIn } from '../useSlideIn'
+import type { ReportLink } from '../lib/links'
 import { PANEL, PANEL_TITLE } from './Block'
 import { RatioBar } from './RatioBar'
 
@@ -31,10 +32,12 @@ export function SievePanel({
   ticker,
   verdict,
   standard,
+  reports = [],
 }: {
   ticker: string
   verdict: ComparisonOut
   standard: StandardOut
+  reports?: ReportLink[]
 }) {
   const business = businessRow(verdict)
   const notes = checkByHandNotes(verdict, standard)
@@ -67,6 +70,19 @@ export function SievePanel({
               <strong>Why check by hand:</strong> {note}.
             </p>
           ))}
+          {reports[0] !== undefined && (
+            <p className="mt-2">
+              <a
+                href={reports[0].url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold underline underline-offset-4"
+              >
+                Open the latest reports
+              </a>{' '}
+              to check the figure yourself.
+            </p>
+          )}
         </div>
       )}
     </section>

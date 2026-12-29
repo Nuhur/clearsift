@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
-import { screenerLink } from '../lib/screener'
 import { IS_STATIC } from '../demo'
 import { CommandPalette, SearchIcon } from './CommandPalette'
 import { DemoBanner } from './DemoBanner'
@@ -32,7 +31,7 @@ function isMac(): boolean {
 
 /** The header and page frame shared by every route. */
 export function Layout() {
-  const { pathname, search } = useLocation()
+  const { pathname } = useLocation()
   const scrolled = useScrolled()
   const [searching, setSearching] = useState(false)
 
@@ -90,13 +89,13 @@ export function Layout() {
                 </NavLink>
               </li>
               <li>
-                <NavLink to="/portfolio" className={navClass}>
-                  Portfolio
+                <NavLink to="/watchlist" className={navClass}>
+                  Watchlist
                 </NavLink>
               </li>
               <li>
-                <NavLink to={screenerLink(pathname, search)} className={navClass}>
-                  Screener
+                <NavLink to="/portfolio" className={navClass}>
+                  Portfolio
                 </NavLink>
               </li>
             </ul>
@@ -127,7 +126,15 @@ export function Layout() {
         <div
           className={`${PAGE} flex flex-col gap-1 py-6 text-sm text-muted sm:flex-row sm:justify-between`}
         >
-          <p>Clearsift reads your account but can never trade.</p>
+          <p>
+            Clearsift reads your account but can never trade.{' '}
+            <Link
+              to="/how-it-works"
+              className="font-bold text-body underline underline-offset-4 hover:text-ink"
+            >
+              How screening works
+            </Link>
+          </p>
           <p>Not financial or religious advice. Ask a qualified scholar for rulings.</p>
         </div>
       </footer>

@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
+from decimal import ROUND_CEILING, Decimal
 from typing import Protocol
 
 from clearsift.config import ScreeningConfig
 from clearsift.data.cache import get_financials
 from clearsift.data.models import CompanyFinancials
+from clearsift.screening.purification import purification_ratio
 from clearsift.screening.screen import StockVerdict, compare_stock, screen_stock
-from clearsift.t212.models import Position
+from clearsift.t212.models import Dividend, Position
 from clearsift.t212.tickers import t212_to_yahoo
 
 NOT_CONVERTED = "couldn't convert ticker, check by hand"
@@ -121,3 +124,76 @@ def quantity_text(quantity: float | None) -> str:
         return "unknown"
     # fractional shares go to 6 places, but whole ones shouldn't show as 5.000000
     return f"{quantity:.6f}".rstrip("0").rstrip(".")
+
+
+class DividendSource(Protocol):
+    """Anything that can list dividends paid, e.g. T212Client."""
+
+    def dividends(self) -> list[Dividend]: ...
+
+    def close(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class PurifyLine:
+    ticker: str
+    received: float
+    give: float
+
+
+@dataclass(frozen=True)
+class PurificationDue:
+    """How much of the dividends paid since a date to give to charity."""
+
+    since: datetime
+    # None when the dividends came in more than one currency, so adding them up would be wrong
+    currency: str | None
+    total: float | None
+    lines: list[PurifyLine]
+    # dividends from stocks no longer held or that can't be worked out, so check those by hand
+    left_out: int
+
+
+def fetch_dividends(make_client: Callable[[], DividendSource]) -> list[Dividend]:
+    """Get every dividend paid, closing the client whatever happens."""
+    client = make_client()
+    try:
+        return client.dividends()
+    finally:
+        client.close()
+
+
+def purification_due(
+    holdings: Sequence[Holding], dividends: Sequence[Dividend], since: datetime
+) -> PurificationDue:
+    """Add up what to give from each holding's dividends since a date, always rounding up."""
+    ratios: dict[str, float] = {}
+    for holding in holdings:
+        ratio = purification_ratio(holding.verdict) if holding.verdict is not None else None
+        if ratio is not None:
+            ratios[holding.label] = ratio
+    received: dict[str, Decimal] = {}
+    currencies: set[str] = set()
+    left_out = 0
+    for dividend in dividends:
+        if dividend.paid_on is None or dividend.paid_on < since or dividend.amount is None:
+            continue
+        if dividend.ticker is None or dividend.ticker not in ratios or dividend.amount < 0:
+            left_out += 1
+            continue
+        received[dividend.ticker] = received.get(dividend.ticker, Decimal(0)) + Decimal(
+            str(dividend.amount)
+        )
+        currencies.add(dividend.currency or "")
+    lines = []
+    for ticker, amount in sorted(received.items()):
+        give = (amount * Decimal(str(ratios[ticker]))).quantize(
+            Decimal("0.01"), rounding=ROUND_CEILING
+        )
+        lines.append(PurifyLine(ticker=ticker, received=float(amount), give=float(give)))
+    one = len(currencies) == 1
+    currency = next(iter(currencies)) or None if one else None
+    total = float(sum(Decimal(str(line.give)) for line in lines)) if one or not lines else None
+    return PurificationDue(
+        since=since, currency=currency, total=total, lines=lines, left_out=left_out
+    )

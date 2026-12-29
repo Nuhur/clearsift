@@ -755,9 +755,7 @@ def test_serve_starts_the_api(config_path: Path, monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(api_app, "serve", fake_serve)
 
-    code = main(
-        ["serve", "--config", str(config_path)], get=_never_get, make_client=_never_client
-    )
+    code = main(["serve", "--config", str(config_path)], get=_never_get, make_client=_never_client)
 
     assert code == 0
     assert calls == [

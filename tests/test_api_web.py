@@ -41,6 +41,7 @@ def _client(web_dir: Path | None) -> TestClient:
         get_day=lambda t, **k: [],
         get_key_stats=_quiet,
         get_headlines=lambda t, **k: [],
+        get_years=lambda t, **k: [],
     )
     return TestClient(app, raise_server_exceptions=False)
 

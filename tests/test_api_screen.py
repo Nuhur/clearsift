@@ -26,6 +26,7 @@ from clearsift.api.schemas import (
 )
 from clearsift.cli import BUSINESS_WARNING, INTEREST_WARNING
 from clearsift.config import load_config
+from clearsift.data.history import YearFigures
 from clearsift.data.models import CompanyFinancials
 from clearsift.data.news import NewsItem
 from clearsift.data.prices import IntradayPoint, PricePoint
@@ -153,7 +154,18 @@ def _write(tmp_path: Path, data: dict[str, Any]) -> Path:
 
 DAY = [IntradayPoint(datetime(2026, 6, 1, 13, 30, tzinfo=UTC), 100.0)]
 NEWS = [NewsItem("Microsoft lifts forecast", "https://example.com/msft", "Reuters", None, None)]
-STATS = StockStats(price=100.0, trailing_pe=25.0, target_mean=120.0, analysts=10)
+STATS = StockStats(
+    price=100.0,
+    trailing_pe=25.0,
+    target_mean=120.0,
+    analysts=10,
+    website="https://www.microsoft.com",
+    earnings_date="2027-01-28",
+)
+YEARS = [
+    YearFigures(2024, revenue=245e9, net_income=88e9, total_debt=67e9, cash=75e9),
+    YearFigures(2025, revenue=281e9, net_income=101e9, total_debt=60e9, cash=94e9),
+]
 
 
 def _client(
@@ -170,6 +182,7 @@ def _client(
         get_day=lambda ticker, **kwargs: DAY,
         get_key_stats=lambda ticker, **kwargs: STATS,
         get_headlines=lambda ticker, **kwargs: NEWS,
+        get_years=lambda ticker, **kwargs: YEARS,
     )
     # so a crash comes back as a response we can check, like it would in the browser
     return TestClient(app, raise_server_exceptions=False)
@@ -544,6 +557,7 @@ def test_company_details(tmp_path: Path) -> None:
         "approved_fund": False,
         "excluded_group": None,
         "no_data": False,
+        "market_cap": 1000.0,
     }
 
 
@@ -838,6 +852,11 @@ def test_stock_includes_the_day_and_key_stats(client: TestClient) -> None:
     assert body["stats"]["trailing_pe"] == 25.0
     assert body["stats"]["target_mean"] == 120.0
     assert body["news"][0]["title"] == "Microsoft lifts forecast"
+    assert body["stats"]["website"] == "https://www.microsoft.com"
+    assert body["stats"]["earnings_date"] == "2027-01-28"
+    assert [y["year"] for y in body["history"]] == [2024, 2025]
+    assert body["history"][1]["net_income"] == 101e9
+    assert body["verdict"]["details"]["market_cap"] is not None
 
 
 def test_broken_extras_do_not_hide_the_verdict(tmp_path: Path) -> None:
@@ -852,8 +871,10 @@ def test_broken_extras_do_not_hide_the_verdict(tmp_path: Path) -> None:
         get_day=broken,
         get_key_stats=broken,
         get_headlines=broken,
+        get_years=broken,
     )
     body = TestClient(app).get("/api/stocks/MSFT").json()
 
     assert body["verdict"]["ticker"] == "MSFT"
     assert body["intraday"] == [] and body["stats"] is None and body["news"] == []
+    assert body["history"] == []

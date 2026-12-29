@@ -212,3 +212,14 @@ export function statGroups(stats: StatsOut): StatGroup[] {
     .map((group) => ({ ...group, rows: group.rows.filter((row) => row.value !== 'None') }))
     .filter((group) => group.rows.length > 0)
 }
+
+// the few numbers most people look at first, the rest are on the Financials tab
+const KEY_FIGURES = ['P/E', 'Profit margin', 'Sales growth', 'Dividend yield', 'Market value']
+
+/** Up to five stats with a plain line each, for the overview. */
+export function keyFigures(stats: StatsOut): StatRow[] {
+  const rows = statGroups(stats).flatMap((group) => group.rows)
+  return KEY_FIGURES.map((label) => rows.find((row) => row.label === label)).filter(
+    (row): row is StatRow => row !== undefined,
+  )
+}

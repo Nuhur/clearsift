@@ -30,6 +30,7 @@ def test_demo_build_writes_every_file_the_website_reads(
         assert body["state"] == "done" and body["results"]
     stock = json.loads((tmp_path / "stocks" / "AAPL.json").read_text())
     assert set(stock["verdicts"]) == {"aaoifi", "ftse", "msci"} and stock["prices"]
+    assert [y["year"] for y in stock["history"]] == [2022, 2023, 2024, 2025]
     assert json.loads((tmp_path / "meta.json").read_text())["source"] == "demo"
     sample = json.loads((tmp_path / "portfolio.json").read_text())
     # amounts only ever go in the file the "Show amounts" switch asks for
@@ -60,3 +61,49 @@ def test_gaps_are_errors_or_no_data() -> None:
     assert build_static._is_gap({"kind": "error"})
     assert build_static._is_gap({"kind": "comparison", "details": {"no_data": True}})
     assert not build_static._is_gap({"kind": "comparison", "details": {"no_data": False}})
+
+
+def _row(ticker: str, passes: bool) -> dict:
+    return {"kind": "comparison", "ticker": ticker, "passes": passes, "details": {"no_data": False}}
+
+
+def _previous(build_static, built_at: str, body: dict):
+    previous = build_static.Previous("http://unused/")
+    files = {"meta.json": {"built_at": built_at}, "discover-aaoifi.json": body}
+    previous._get = files.get
+    return previous
+
+
+def test_changes_compare_with_the_last_build() -> None:
+    build_static = _load()
+    from datetime import date
+
+    previous = _previous(
+        build_static,
+        "2026-12-27T06:30:00+00:00",
+        {"results": [_row("A", True), _row("B", False), _row("C", True)]},
+    )
+    today = [_row("A", False), _row("B", True), _row("C", True), _row("NEW", True)]
+
+    changes = previous.changes("aaoifi", date(2026, 12, 28), today)
+
+    assert changes == {"since": "2026-12-27", "started": ["B"], "stopped": ["A"]}
+
+
+def test_changes_keep_the_earlier_answer_when_built_twice_in_a_day() -> None:
+    build_static = _load()
+    from datetime import date
+
+    kept = {"since": "2026-12-27", "started": ["B"], "stopped": []}
+    previous = _previous(
+        build_static, "2026-12-28T06:30:00+00:00", {"results": [], "changes": kept}
+    )
+
+    assert previous.changes("aaoifi", date(2026, 12, 28), []) == kept
+
+
+def test_no_previous_build_means_no_changes() -> None:
+    build_static = _load()
+    from datetime import date
+
+    assert build_static.Previous(None).changes("aaoifi", date(2026, 12, 28), []) is None

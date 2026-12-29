@@ -9,6 +9,7 @@ import {
   type StatsOut,
   type ScreenOut,
   type StockDetailOut,
+  type YearOut,
 } from './api'
 
 // built with VITE_STATIC=1 for the website, where there's no server, just JSON files
@@ -56,6 +57,7 @@ interface StaticStock {
   intraday?: IntradayPointOut[]
   stats?: StatsOut | null
   news?: NewsItemOut[]
+  history?: YearOut[]
 }
 
 /** One stock, if it's on the Discover list. */
@@ -76,6 +78,7 @@ export async function staticStock(
     intraday: body.intraday ?? [],
     stats: body.stats ?? null,
     news: body.news ?? [],
+    history: body.history ?? [],
   }
 }
 

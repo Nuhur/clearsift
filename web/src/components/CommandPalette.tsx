@@ -1,16 +1,30 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { loadRecent, paletteOptions } from '../lib/palette'
+import { IS_STATIC } from '../demo'
+import { discoverRows } from '../lib/discover'
+import { loadRecent } from '../lib/palette'
+import { type Suggestion, suggestions } from '../lib/search'
+import { STANDARDS, parseStandard } from '../lib/standards'
+import { useDiscover } from '../useDiscover'
+import { SuggestionList } from './SuggestionList'
 
-/** A quick search box over the page: type a ticker or pick a recent one. */
+/** A quick search box over the page: type a name or ticker, or pick a recent one. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
   const [recent, setRecent] = useState<string[]>([])
-  const options = paletteOptions(text, recent)
-  const current = options[Math.min(active, options.length - 1)]
+  // only fetched once someone opens the search, then shared with every other page
+  const { data } = useDiscover(null, 0, open)
+  const results = data?.results ?? []
+  const first = results.find((r) => r.kind === 'comparison')
+  const standard =
+    (first?.kind === 'comparison' ? parseStandard(first.methodology) : null) ?? STANDARDS[0]
+  const items = suggestions(text, discoverRows(results, standard), recent, {
+    anyTicker: !IS_STATIC,
+  })
+  const current = items[Math.min(active, items.length - 1)]
 
   useEffect(() => {
     const element = dialog.current
@@ -26,23 +40,25 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }
   }, [open])
 
-  const go = (to: string) => {
+  const pick = (item: Suggestion) => {
     onClose()
-    navigate(to)
+    if (item.external) window.open(item.to, '_blank', 'noopener,noreferrer')
+    else navigate(item.to)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      if (options.length === 0) return
+      if (items.length === 0) return
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive((index) => (index + step + options.length) % options.length)
+      setActive((index) => (index + step + items.length) % items.length)
     } else if (event.key === 'Enter' && current !== undefined) {
       event.preventDefault()
-      go(current.to)
+      pick(current)
     }
   }
 
+  const searching = text.trim() !== ''
   return (
     <dialog
       ref={dialog}
@@ -51,8 +67,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       onClick={(event) => {
         if (event.target === dialog.current) onClose()
       }}
-      aria-label="Search stocks"
-      className="palette m-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-body shadow-[0_24px_60px_-12px_rgb(0_0_0/0.35)]"
+      aria-label="Search stocks and funds"
+      className="palette m-auto mt-[10vh] w-[min(38rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-body shadow-[0_24px_60px_-12px_rgb(0_0_0/0.35)]"
     >
       <div className="flex items-center gap-3 border-b border-line2 px-4">
         <SearchIcon />
@@ -60,17 +76,16 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           role="combobox"
           aria-expanded="true"
           aria-controls="palette-options"
-          aria-activedescendant={current ? `palette-${current.id}` : undefined}
-          aria-label="Ticker"
+          aria-activedescendant={current ? `palette-options-${current.id}` : undefined}
+          aria-label="Name or ticker"
           value={text}
           onChange={(event) => {
             setText(event.target.value)
             setActive(0)
           }}
           onKeyDown={onKeyDown}
-          placeholder="Type a ticker, e.g. AAPL or VOD.L"
+          placeholder="Search a company, fund or ticker"
           autoComplete="off"
-          autoCapitalize="characters"
           spellCheck={false}
           className="h-14 min-w-0 flex-1 bg-transparent text-lg text-ink placeholder:text-muted focus:outline-none"
         />
@@ -78,37 +93,24 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           Esc
         </kbd>
       </div>
-      <ul
-        id="palette-options"
-        role="listbox"
-        aria-label="Results"
-        className="max-h-80 overflow-y-auto p-2"
-      >
-        {options.length === 0 && (
-          <li className="px-3 py-6 text-center text-muted">
-            That doesn't look like a ticker. Try letters and numbers, like MSFT or VOD.L.
-          </li>
+      <div className="max-h-[min(28rem,60vh)] overflow-y-auto p-2">
+        {items.length === 0 ? (
+          <p className="px-3 py-6 text-center text-muted">
+            {searching && data === null
+              ? 'Loading the list'
+              : 'Nothing matches that. Try a company name like Apple, or a ticker like VOD.L.'}
+          </p>
+        ) : (
+          <SuggestionList
+            id="palette-options"
+            label="Results"
+            items={items}
+            active={current}
+            onPick={pick}
+            onHover={setActive}
+          />
         )}
-        {options.map((option, index) => {
-          const isActive = option === current
-          return (
-            <li
-              key={option.id}
-              id={`palette-${option.id}`}
-              role="option"
-              aria-selected={isActive}
-              onMouseMove={() => setActive(index)}
-              onClick={() => go(option.to)}
-              className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-lg px-3 ${
-                isActive ? 'bg-track' : ''
-              }`}
-            >
-              <span className="font-bold text-ink">{option.label}</span>
-              <span className="text-sm text-muted">{option.detail}</span>
-            </li>
-          )
-        })}
-      </ul>
+      </div>
     </dialog>
   )
 }

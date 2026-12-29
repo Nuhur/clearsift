@@ -33,6 +33,7 @@ def app(tmp_path: Path) -> Any:
         get_day=lambda t, **k: [],
         get_key_stats=_quiet,
         get_headlines=lambda t, **k: [],
+        get_years=lambda t, **k: [],
     )
 
 
@@ -55,6 +56,7 @@ def test_every_api_route_lives_under_api(app: Any) -> None:
         "/api/stocks/{ticker}",
         "/api/portfolio",
         "/api/discover",
+        "/api/setup",
     }
 
 

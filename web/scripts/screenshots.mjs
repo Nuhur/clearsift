@@ -14,7 +14,7 @@ const SHOTS = [
   { name: 'discover', path: '/', theme: 'light' },
   { name: 'stock-light', path: '/stock/AAPL', theme: 'light' },
   { name: 'stock-dark', path: '/stock/AAPL', theme: 'dark' },
-  { name: 'screener', path: '/screener?tickers=AAPL,MSFT,NVDA,XOM,JPM,BUD,IGDA.L', theme: 'light' },
+  { name: 'watchlist', path: '/watchlist?tickers=AAPL,MSFT,NVDA,XOM,JPM,BUD,IGDA.L', theme: 'light' },
   { name: 'portfolio', path: '/portfolio', theme: 'dark' },
   { name: 'stock-phone', path: '/stock/MSFT', theme: 'light', width: 390, height: 844 },
 ]

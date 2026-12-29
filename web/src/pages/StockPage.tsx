@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError, type StockDetailOut, getStock } from '../api'
 import { ApiErrorBox } from '../components/ApiView'
@@ -11,10 +11,17 @@ import { NewsPanel } from '../components/NewsPanel'
 import { TickerMark } from '../components/TickerMark'
 import { KeyStats, ValuePanel } from '../components/ValuePanel'
 import { AtAGlance } from '../components/AtAGlance'
+import { AlternativesPanel } from '../components/AlternativesPanel'
+import { FinancialsPanel } from '../components/FinancialsPanel'
+import { KeyFigures } from '../components/KeyFigures'
+import { ReportsPanel } from '../components/ReportsPanel'
+import { StarButton } from '../components/StarButton'
+import { IS_STATIC } from '../demo'
+import { reportLinks, requestUrl } from '../lib/links'
 import { sectorOf } from '../lib/sectors'
 import { aboutLine, headline } from '../lib/headline'
 import { rememberTicker } from '../lib/palette'
-import { chosenStandard, otherStandardLines, parseStandard } from '../lib/standards'
+import { STANDARDS, chosenStandard, otherStandardLines, parseStandard } from '../lib/standards'
 import { useApi } from '../useApi'
 import { usePageTitle } from '../usePageTitle'
 
@@ -41,7 +48,7 @@ export function StockPage() {
   return (
     <>
       <Link
-        to="/screener"
+        to="/"
         className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 pl-1 text-sm font-bold text-muted hover:text-ink"
       >
         <svg
@@ -56,7 +63,7 @@ export function StockPage() {
         >
           <path d="M10 3 5 8l5 5" />
         </svg>
-        Screener
+        Discover
       </Link>
       {state.state === 'loading' && <Loading ticker={ticker} />}
       {state.state === 'error' && (
@@ -67,9 +74,57 @@ export function StockPage() {
   )
 }
 
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'financials', label: 'Financials' },
+  { id: 'news', label: 'News' },
+  { id: 'halal', label: 'Halal details' },
+] as const
+
+type Tab = (typeof TABS)[number]['id']
+
+// which tab each section the tiles at the top point to lives on
+const SECTION_TABS: Record<string, Tab> = {
+  sieve: 'halal',
+  'price-now': 'overview',
+  value: 'overview',
+  signals: 'overview',
+}
+
+function parseTab(text: string | null): Tab {
+  return TABS.find((tab) => tab.id === text)?.id ?? 'overview'
+}
+
 function Result({ data }: { data: StockDetailOut }) {
   const { verdict } = data
+  const [params, setParams] = useSearchParams()
+  const tab = parseTab(params.get('tab'))
+  const [scrollTo, setScrollTo] = useState<string | null>(null)
   const standard = chosenStandard(verdict)
+
+  useEffect(() => {
+    if (scrollTo === null) return
+    // wait a frame so the new tab is on the page before scrolling to it
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(scrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      setScrollTo(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [scrollTo, tab])
+
+  const show = (next: Tab, section: string | null = null) => {
+    setParams(
+      (current) => {
+        if (next === 'overview') current.delete('tab')
+        else current.set('tab', next)
+        return current
+      },
+      // replace, so the back button leaves the page instead of flicking through tabs
+      { replace: true },
+    )
+    if (section !== null) setScrollTo(section)
+  }
+
   if (standard === null) {
     // the API always includes the chosen standard, but don't trust that blindly
     const error = new ApiError(
@@ -79,17 +134,26 @@ function Result({ data }: { data: StockDetailOut }) {
     return <Failed ticker={data.ticker} error={error} />
   }
   const others = otherStandardLines(verdict)
+  const stats = data.stats ?? null
+  const reports = reportLinks(
+    data.ticker,
+    verdict.details.name,
+    stats?.website,
+    verdict.details.is_fund,
+  )
+  const standardName = parseStandard(verdict.methodology) ?? STANDARDS[0]
   return (
     <>
       <Top>
         <div className="flex items-center gap-4">
           <TickerMark ticker={data.ticker} sector={sectorOf(verdict.details)} size="lg" />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-lg font-extrabold text-ink">{data.ticker}</p>
             {verdict.details.name !== data.ticker && (
               <p className="text-muted">{aboutLine(verdict.details)}</p>
             )}
           </div>
+          <StarButton ticker={data.ticker} withText />
         </div>
         <h1 className={`mt-3 ${HEADLINE}`}>{headline(data.ticker, verdict, standard)}</h1>
       </Top>
@@ -97,56 +161,160 @@ function Result({ data }: { data: StockDetailOut }) {
         <AtAGlance
           verdict={verdict}
           standard={standard}
-          stats={data.stats ?? null}
+          stats={stats}
           prices={data.prices}
+          onGo={(id) => show(SECTION_TABS[id] ?? 'overview', id)}
         />
       </div>
-      <div className="mt-6 space-y-6">
-        <Columns>
-          <PricePanel
-            prices={data.prices}
-            intraday={data.intraday ?? []}
-            previousClose={data.stats?.previous_close ?? null}
-          />
-          {data.stats ? <ValuePanel stats={data.stats} /> : <PurificationPanel verdict={verdict} />}
-        </Columns>
-        <Columns>
-          {(data.stats || data.prices.length > 0) && (
-            <SignalsPanel stats={data.stats ?? null} prices={data.prices} verdict={verdict} />
-          )}
-          {data.news !== undefined && <NewsPanel news={data.news} ticker={data.ticker} />}
-        </Columns>
-        <Columns>
-          {/* keyed so a new result mounts afresh and the dots slide in again */}
-          <SievePanel
-            key={`${data.ticker}-${standard.methodology}`}
-            ticker={data.ticker}
-            verdict={verdict}
-            standard={standard}
-          />
-          <div className="space-y-6">
-            {data.stats && <PurificationPanel verdict={verdict} />}
-            {others.length > 0 && (
-              <section className={`${PANEL} p-5 sm:p-6`} aria-labelledby="others">
-                <h2 id="others" className={PANEL_TITLE}>
-                  Other standards
-                </h2>
-                <p className="mt-1 text-sm text-muted">
-                  Clearsift goes by {standard.methodology}, set in config.yaml. Some scholars and
-                  Islamic funds use these instead.
-                </p>
-                <ul className="mt-3 space-y-3">
-                  {others.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </section>
+      {!verdict.passes && (
+        <div className="mt-6">
+          <AlternativesPanel ticker={data.ticker} standard={standardName} />
+        </div>
+      )}
+      <Tabs current={tab} onChange={(next) => show(next)} />
+      <div
+        id={`panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`tab-${tab}`}
+        className="mt-6 space-y-6"
+      >
+        {tab === 'overview' && (
+          <>
+            <Columns>
+              <PricePanel
+                prices={data.prices}
+                intraday={data.intraday ?? []}
+                previousClose={stats?.previous_close ?? null}
+              />
+              {stats ? <ValuePanel stats={stats} /> : <PurificationPanel verdict={verdict} />}
+            </Columns>
+            <Columns>
+              {(stats || data.prices.length > 0) && (
+                <SignalsPanel stats={stats} prices={data.prices} verdict={verdict} />
+              )}
+              {stats && (
+                <KeyFigures
+                  stats={stats}
+                  ticker={data.ticker}
+                  name={verdict.details.name}
+                  onMore={() => show('financials', 'years')}
+                />
+              )}
+            </Columns>
+          </>
+        )}
+        {tab === 'financials' && (
+          <>
+            {!verdict.details.is_fund && (
+              <FinancialsPanel
+                history={data.history ?? []}
+                currency={stats?.financial_currency ?? stats?.currency ?? null}
+              />
             )}
+            {stats ? (
+              <KeyStats stats={stats} />
+            ) : (
+              <p className="text-muted">Yahoo Finance has no figures for this one yet.</p>
+            )}
+          </>
+        )}
+        {tab === 'news' && (
+          <div className="max-w-3xl">
+            <NewsPanel news={data.news ?? []} ticker={data.ticker} />
           </div>
-        </Columns>
-        {data.stats && <KeyStats stats={data.stats} />}
+        )}
+        {tab === 'halal' && (
+          <Columns>
+            {/* keyed so a new result mounts afresh and the dots slide in again */}
+            <SievePanel
+              key={`${data.ticker}-${standard.methodology}`}
+              ticker={data.ticker}
+              verdict={verdict}
+              standard={standard}
+              reports={reports}
+            />
+            <div className="space-y-6">
+              <PurificationPanel verdict={verdict} />
+              {others.length > 0 && (
+                <section className={`${PANEL} p-5 sm:p-6`} aria-labelledby="others">
+                  <h2 id="others" className={PANEL_TITLE}>
+                    Other standards
+                  </h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Clearsift goes by {standard.methodology}. Some scholars and Islamic funds use
+                    these instead.
+                  </p>
+                  <ul className="mt-3 space-y-3">
+                    {others.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              <ReportsPanel links={reports} />
+            </div>
+          </Columns>
+        )}
       </div>
     </>
+  )
+}
+
+function Tabs({ current, onChange }: { current: Tab; onChange: (tab: Tab) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = TABS.findIndex((tab) => tab.id === current)
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (step === 0) return
+    event.preventDefault()
+    const next = (index + step + TABS.length) % TABS.length
+    onChange(TABS[next].id)
+    refs.current[next]?.focus()
+  }
+  return (
+    // sticks under the header, so switching is always a thumb away on a phone
+    <div className="sticky top-16 z-20 -mx-4 mt-8 border-b border-line bg-paper/90 px-4 backdrop-blur-md sm:mx-0 sm:px-0">
+      <div
+        role="tablist"
+        aria-label="Sections"
+        onKeyDown={onKeyDown}
+        className="flex gap-1 overflow-x-auto"
+      >
+        {TABS.map((tab, index) => {
+          const selected = tab.id === current
+          return (
+            <button
+              key={tab.id}
+              ref={(element) => {
+                refs.current[index] = element
+              }}
+              id={`tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onChange(tab.id)}
+              className={`relative h-12 shrink-0 px-3 font-bold whitespace-nowrap sm:px-4 ${
+                selected
+                  ? 'text-ink after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              {tab.id === 'halal' ? (
+                <>
+                  {/* the long label doesn't fit beside the others on a phone */}
+                  <span className="sm:hidden">Halal</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </>
+              ) : (
+                tab.label
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -199,10 +367,22 @@ function Failed({
         <h1 className={HEADLINE}>{ticker}</h1>
       </Top>
       <div className="mt-10">
-        <ApiErrorBox error={error} onRetry={onRetry}>
-          <Link to="/screener" className="font-bold text-lapis underline underline-offset-4">
-            Back to the screener
-          </Link>
+        <ApiErrorBox error={error} onRetry={error.status === 404 ? undefined : onRetry}>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {IS_STATIC && error.status === 404 && (
+              <a
+                href={requestUrl(ticker)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-lapis underline underline-offset-4"
+              >
+                Ask for {ticker} to be added
+              </a>
+            )}
+            <Link to="/" className="font-bold text-lapis underline underline-offset-4">
+              Back to Discover
+            </Link>
+          </div>
         </ApiErrorBox>
       </div>
     </>

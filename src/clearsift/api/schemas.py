@@ -8,10 +8,12 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from clearsift.cards import Colour, comparison_card, stock_card
+from clearsift.data.changes import Changes
+from clearsift.data.history import YearFigures
 from clearsift.data.news import NewsItem
 from clearsift.data.prices import IntradayPoint, PricePoint
 from clearsift.data.stats import StockStats
-from clearsift.portfolio import NOT_CONVERTED, Holding
+from clearsift.portfolio import NOT_CONVERTED, Holding, PurificationDue
 from clearsift.screening.business import Base, Outcome, RatioCheck, RatioValue, Status
 from clearsift.screening.purification import purification_ratio
 from clearsift.screening.screen import StockVerdict
@@ -49,6 +51,8 @@ class CompanyOut(BaseModel):
     excluded_group: str | None
     # yfinance gave nothing at all, so it's a fetch problem rather than a bad company
     no_data: bool
+    # used to suggest similar-sized companies, not screened on here
+    market_cap: float | None = None
 
 
 class VerdictOut(BaseModel):
@@ -124,6 +128,8 @@ class DiscoverOut(BaseModel):
     done: int
     total: int
     results: list[ScreenResult]
+    # only once there's an earlier day to compare with
+    changes: ChangesOut | None = None
 
 
 class PricePointOut(BaseModel):
@@ -164,6 +170,11 @@ class StatsOut(BaseModel):
     target_high: float | None
     analysts: int | None
     recommendation: str | None
+    website: str | None = None
+    country: str | None = None
+    financial_currency: str | None = None
+    # the next results date, as yfinance has it
+    earnings_date: dt.date | None = None
 
 
 class NewsItemOut(BaseModel):
@@ -172,6 +183,35 @@ class NewsItemOut(BaseModel):
     publisher: str | None
     published: dt.datetime | None
     summary: str | None
+
+
+class YearOut(BaseModel):
+    year: int
+    revenue: float | None
+    net_income: float | None
+    total_debt: float | None
+    cash: float | None
+
+
+class ChangesOut(BaseModel):
+    # the earlier day these are compared with
+    since: dt.date
+    started: list[str]
+    stopped: list[str]
+
+
+class SetupOut(BaseModel):
+    # whether a Trading 212 key is saved, never the key itself
+    connected: bool
+    env: Literal["demo", "live"] | None
+    # false on the website and in tests, where nothing can be saved
+    can_change: bool
+
+
+class T212KeyIn(BaseModel):
+    key: str = Field(min_length=1, max_length=200)
+    secret: str = Field(min_length=1, max_length=200)
+    env: Literal["demo", "live"]
 
 
 class StockDetailOut(BaseModel):
@@ -185,6 +225,8 @@ class StockDetailOut(BaseModel):
     stats: StatsOut | None = None
     # the latest headlines, newest first
     news: list[NewsItemOut] = []
+    # a few years of the annual report, oldest first
+    history: list[YearOut] = []
 
 
 class HoldingValuesOut(BaseModel):
@@ -206,10 +248,27 @@ class HoldingOut(BaseModel):
     values: HoldingValuesOut | None
 
 
+class PurifyLineOut(BaseModel):
+    ticker: str
+    received: float
+    give: float
+
+
+class PurificationDueOut(BaseModel):
+    since: dt.date
+    # null when the dividends came in more than one currency
+    currency: str | None
+    total: float | None
+    lines: list[PurifyLineOut]
+    left_out: int
+
+
 class PortfolioOut(BaseModel):
     holdings: list[HoldingOut]
     summary: str
     review: list[str]
+    # only with amounts shown, and only when Trading 212 sent the dividend history
+    purification: PurificationDueOut | None = None
 
 
 class HealthOut(BaseModel):
@@ -247,6 +306,7 @@ def company_out(verdict: StockVerdict) -> CompanyOut:
         approved_fund=verdict.is_fund and verdict.business.status == "compliant",
         excluded_group=verdict.business.excluded_group,
         no_data=financials.has_no_data,
+        market_cap=financials.market_cap,
     )
 
 
@@ -316,6 +376,31 @@ def comparison_out(verdicts: list[StockVerdict], chosen: str) -> ComparisonOut:
 def intraday_out(points: Sequence[IntradayPoint]) -> list[IntradayPointOut]:
     """Turn intraday prices into their response models."""
     return [IntradayPointOut(time=int(p.time.timestamp()), price=p.price) for p in points]
+
+
+def purification_due_out(due: PurificationDue | None) -> PurificationDueOut | None:
+    """Turn the dividends to purify into their response model."""
+    if due is None:
+        return None
+    return PurificationDueOut(
+        since=due.since.date(),
+        currency=due.currency,
+        total=due.total,
+        lines=[PurifyLineOut(**asdict(line)) for line in due.lines],
+        left_out=due.left_out,
+    )
+
+
+def history_out(years: Sequence[YearFigures]) -> list[YearOut]:
+    """Turn yearly figures into their response models."""
+    return [YearOut(**asdict(year)) for year in years]
+
+
+def changes_out(changes: Changes | None) -> ChangesOut | None:
+    """Turn the day's changes into their response model."""
+    if changes is None:
+        return None
+    return ChangesOut(since=changes.since, started=changes.started, stopped=changes.stopped)
 
 
 def news_out(items: Sequence[NewsItem]) -> list[NewsItemOut]:

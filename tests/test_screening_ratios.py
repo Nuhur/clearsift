@@ -725,9 +725,7 @@ def test_no_ratio_values_without_a_base() -> None:
 def test_older_interest_income_still_has_a_ratio_value() -> None:
     result = screen_ratios(_company(interest_income_year=2023), CONFIG)
 
-    assert result.ratio_values[-1] == RatioValue(
-        "interest income", pytest.approx(0.02), 0.05, True
-    )
+    assert result.ratio_values[-1] == RatioValue("interest income", pytest.approx(0.02), 0.05, True)
 
 
 def test_undisclosed_interest_income_has_no_ratio_value() -> None:

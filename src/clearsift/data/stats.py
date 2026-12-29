@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import asdict, dataclass, fields
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from clearsift.data.fetcher import clean_number
 DEFAULT_STATS_PATH = Path("data/stats.db")
 # prices and ratios like P/E move every day, so a day old is the most we'll show
 MAX_STATS_AGE = timedelta(days=1)
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,13 @@ class StockStats:
     analysts: int | None = None
     # yfinance's word for the analysts' average view, e.g. "buy" or "hold"
     recommendation: str | None = None
+    # the company's own site, where its reports usually are
+    website: str | None = None
+    country: str | None = None
+    # the currency the reports are in, which can differ from the share price's
+    financial_currency: str | None = None
+    # ISO date of the next results, only when it's still to come
+    earnings_date: str | None = None
 
 
 # our name, then yfinance's keys to try in order
@@ -92,7 +100,7 @@ _LIMITS: dict[str, float] = {
 }
 
 
-def stats_from_info(info: dict[str, Any]) -> StockStats:
+def stats_from_info(info: dict[str, Any], today: date | None = None) -> StockStats:
     """Pick the useful numbers out of yfinance's info, dropping anything that looks wrong."""
     values: dict[str, Any] = {}
     for name, keys in _NUMBERS.items():
@@ -113,7 +121,35 @@ def stats_from_info(info: dict[str, Any]) -> StockStats:
     currency = info.get("currency")
     if isinstance(currency, str) and currency:
         values["currency"] = currency
+    website = info.get("website")
+    # only ordinary web addresses, so nothing odd ends up behind a link
+    if isinstance(website, str) and re.fullmatch(r"https?://[^\s\"'<>]{3,200}", website.strip()):
+        values["website"] = website.strip()
+    reported = info.get("financialCurrency")
+    if isinstance(reported, str) and re.fullmatch(r"[A-Z]{3}", reported):
+        values["financial_currency"] = reported
+    country = info.get("country")
+    if isinstance(country, str) and country.strip():
+        values["country"] = country.strip()
+    when = _next_earnings(info, today or datetime.now(UTC).date())
+    if when is not None:
+        values["earnings_date"] = when.isoformat()
     return StockStats(**values)
+
+
+def _next_earnings(info: dict[str, Any], today: date) -> date | None:
+    # the start of the window is the safer guess when only a range is known
+    for key in ("earningsTimestampStart", "earningsTimestamp"):
+        stamp = clean_number(info.get(key))
+        if stamp is None or stamp <= 0:
+            continue
+        try:
+            day = datetime.fromtimestamp(stamp, UTC).date()
+        except (OverflowError, OSError, ValueError):
+            continue
+        if today <= day <= today + timedelta(days=200):
+            return day
+    return None
 
 
 def fetch_stats(ticker: str) -> StockStats | None:

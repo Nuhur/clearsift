@@ -1,6 +1,6 @@
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, type ReactNode, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { type ApiError, type DiscoverOut, getDiscover } from '../api'
+import type { ChangesOut, DiscoverOut } from '../api'
 import { ApiErrorBox } from '../components/ApiView'
 import { Block, HEADLINE, PANEL } from '../components/Block'
 import { SearchIcon } from '../components/CommandPalette'
@@ -14,56 +14,24 @@ import {
   discoverRows,
   getsThrough,
   industryCounts,
-  searchRows,
   sectorGroups,
 } from '../lib/discover'
 import { industryWords } from '../lib/headline'
 import { typedTicker } from '../lib/palette'
+import { type Suggestion, suggestions } from '../lib/search'
+import { SuggestionList } from '../components/SuggestionList'
+import { IS_STATIC } from '../demo'
+import { useDiscover } from '../useDiscover'
 import { ratioName, valuePercent } from '../lib/ratios'
 import { STANDARDS, type StandardName, parseStandard } from '../lib/standards'
 import type { StatusWord } from '../status'
-import { asApiError } from '../useApi'
 import { usePageTitle } from '../usePageTitle'
-
-// the server is still screening, so ask again shortly
-const POLL_MS = 1500
 
 const WORD_STYLES: Record<StatusWord, string> = {
   Passes: 'text-pass',
   'Check by hand': 'text-warntext',
   Fails: 'text-fail',
   "Couldn't be read": 'text-body',
-}
-
-/** Load the Discover list, asking again until the server has screened all of it. */
-function useDiscover(standard: StandardName | null, attempt: number) {
-  const [data, setData] = useState<DiscoverOut | null>(null)
-  const [error, setError] = useState<ApiError | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const load = () => {
-      getDiscover(standard ?? undefined, controller.signal).then(
-        (next) => {
-          if (controller.signal.aborted) return
-          setData(next)
-          setError(null)
-          if (next.state === 'running') timer = setTimeout(load, POLL_MS)
-        },
-        (failure: unknown) => {
-          if (!controller.signal.aborted) setError(asApiError(failure))
-        },
-      )
-    }
-    load()
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [standard, attempt])
-
-  return { data, error }
 }
 
 /** The home page: popular stocks and funds that get through, grouped by sector. */
@@ -75,6 +43,7 @@ export function DiscoverPage() {
   const sector = params.get('sector')
   const industry = params.get('industry')
   const showAll = params.get('all') === '1'
+  const etfs = params.get('kind') === 'etfs'
   const { data, error } = useDiscover(asked, attempt)
 
   const results = data?.results ?? []
@@ -84,8 +53,12 @@ export function DiscoverPage() {
     asked ??
     (first?.kind === 'comparison' ? parseStandard(first.methodology) : null) ??
     STANDARDS[0]
-  const rows = discoverRows(results, viewing)
-  const shown = rows.filter((row) => showAll || getsThrough(row))
+  const everything = discoverRows(results, viewing)
+  const rows = everything.filter((row) => row.isFund === etfs)
+  const shown = rows
+    .filter((row) => showAll || getsThrough(row))
+    // approved halal funds first, so the ETF list leads with the safest picks
+    .sort((a, b) => (etfs ? Number(b.approvedFund) - Number(a.approvedFund) : 0))
   const groups = sectorGroups(shown)
   const inSector = sector === null ? shown : shown.filter((row) => row.sector === sector)
   const industries = sector === null ? [] : industryCounts(inSector)
@@ -119,7 +92,11 @@ export function DiscoverPage() {
   const running = data === null || data.state === 'running'
   return (
     <>
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+      <KindSwitch
+        etfs={etfs}
+        onChange={(next) => set({ kind: next ? 'etfs' : null, sector: null, industry: null })}
+      />
+      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-3xl">
           {data === null || rows.length === 0 ? (
             <div aria-hidden="true">
@@ -127,18 +104,24 @@ export function DiscoverPage() {
               <Block className="mt-3 h-11 w-[min(24rem,60vw)] sm:h-16" />
             </div>
           ) : (
-            <h1 className={HEADLINE}>{discoverHeadline(rows)}</h1>
+            <h1 className={HEADLINE}>
+              {discoverHeadline(rows, etfs ? 'Islamic and halal ETFs' : 'well-known stocks')}
+            </h1>
           )}
           <p className="mt-4 text-lg text-muted">
             Screened against {viewing.toUpperCase()} with figures from Yahoo Finance.{' '}
-            {showAll
-              ? 'Everything is listed, including the ones that fail.'
-              : 'Only the ones that get through are listed. Search any ticker to see why the rest don’t.'}
+            {etfs
+              ? 'Funds that only hold screened companies are the easiest way to stay halal without checking each stock yourself. Approved ones come first.'
+              : showAll
+                ? 'Everything is listed, including the ones that fail.'
+                : 'Only the ones that get through are listed. Search any company to see why the rest don’t.'}
           </p>
         </div>
       </div>
 
-      <TickerSearch rows={rows} />
+      <TickerSearch rows={everything} />
+
+      {!etfs && data?.changes && <WhatChanged changes={data.changes} rows={everything} />}
 
       {running && <Progress data={data} />}
 
@@ -148,13 +131,13 @@ export function DiscoverPage() {
         </div>
       )}
 
-      {rows.length > 0 && (
+      {rows.length > 0 && !etfs && (
         <div className="mt-10 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
               role="group"
               aria-label="Sector"
-              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+              className="-mx-4 flex w-[calc(100%+2rem)] min-w-0 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:px-0"
             >
               <Chip active={sector === null} onClick={() => set({ sector: null, industry: null })}>
                 All <Count>{shown.length}</Count>
@@ -206,6 +189,13 @@ export function DiscoverPage() {
             pageSize={sector === null ? 9 : 36}
           />
         ))}
+        {etfs && rows.length > 0 && (
+          <Switch
+            label="Show the ones that fail"
+            checked={showAll}
+            onChange={(all) => set({ all: all ? '1' : null })}
+          />
+        )}
         {data !== null && !running && listed.length === 0 && (
           <p className="text-muted">
             Nothing here gets through under {viewing.toUpperCase()}. Turn on “Show the ones that
@@ -222,30 +212,33 @@ function TickerSearch({ rows }: { rows: DiscoverRow[] }) {
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
   const [open, setOpen] = useState(false)
-  const hits = searchRows(rows, text)
+  const items = suggestions(text, rows, [], { anyTicker: !IS_STATIC, pages: false })
+  const current = items[Math.min(active, items.length - 1)]
   const ticker = typedTicker(text)
-  const go = (to: string) => {
+  const pick = (item: Suggestion) => {
     setOpen(false)
-    navigate(`/stock/${encodeURIComponent(to)}`)
+    if (item.external) window.open(item.to, '_blank', 'noopener,noreferrer')
+    else navigate(item.to)
   }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const pick = open ? hits[active] : undefined
-    if (pick !== undefined) go(pick.ticker)
-    else if (ticker !== null) go(ticker)
+    if (current !== undefined) pick(current)
+    else if (ticker !== null) navigate(`/stock/${encodeURIComponent(ticker)}`)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (hits.length === 0) return
+    if (event.key === 'Escape') {
+      setOpen(false)
+      return
+    }
+    if (items.length === 0) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       setOpen(true)
       const step = event.key === 'ArrowDown' ? 1 : -1
-      setActive((index) => (index + step + hits.length) % hits.length)
-    } else if (event.key === 'Escape') {
-      setOpen(false)
+      setActive((index) => (index + step + items.length) % items.length)
     }
   }
-  const showList = open && hits.length > 0
+  const showList = open && items.length > 0
   return (
     <form role="search" onSubmit={submit} className="relative mt-10">
       <div
@@ -253,23 +246,24 @@ function TickerSearch({ rows }: { rows: DiscoverRow[] }) {
       >
         <SearchIcon />
         <label htmlFor="discover-search" className="sr-only">
-          Check any stock by ticker or name
+          Check any stock or fund by name or ticker
         </label>
         <input
           id="discover-search"
           role="combobox"
           aria-expanded={showList}
           aria-controls="discover-hits"
-          aria-activedescendant={showList ? `hit-${hits[active]?.ticker}` : undefined}
+          aria-activedescendant={showList && current ? `discover-hits-${current.id}` : undefined}
           value={text}
           onChange={(event) => {
             setText(event.target.value)
             setActive(0)
             setOpen(true)
           }}
+          onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
-          placeholder="Search a stock by name or ticker, halal or not"
+          placeholder="Search a company, fund or ticker, halal or not"
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="search"
@@ -277,47 +271,132 @@ function TickerSearch({ rows }: { rows: DiscoverRow[] }) {
         />
         <button
           type="submit"
-          disabled={ticker === null && hits.length === 0}
+          disabled={ticker === null && items.length === 0}
           className="min-h-11 shrink-0 rounded-full bg-action px-5 font-bold text-white hover:brightness-110 disabled:opacity-50"
         >
           Check it
         </button>
       </div>
       {showList && (
-        <ul
-          id="discover-hits"
-          role="listbox"
-          aria-label="Matching stocks"
-          className={`${PANEL} absolute inset-x-0 top-full z-20 mt-2 overflow-hidden p-2 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.35)]`}
+        <div
+          className={`${PANEL} absolute inset-x-0 top-full z-20 mt-2 max-h-[min(30rem,70vh)] overflow-y-auto p-2 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.35)]`}
         >
-          {hits.map((row, index) => (
-            <li
-              key={row.ticker}
-              id={`hit-${row.ticker}`}
-              role="option"
-              aria-selected={index === active}
-              onMouseDown={(event) => event.preventDefault()}
-              onMouseMove={() => setActive(index)}
-              onClick={() => go(row.ticker)}
-              className={`flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-lg px-3 py-2 ${
-                index === active ? 'bg-track' : ''
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <TickerMark ticker={row.ticker} sector={row.sector} size="sm" />
-                <span className="min-w-0 truncate">
-                  <span className="font-extrabold text-ink">{row.ticker}</span>{' '}
-                  <span className="text-muted">{row.name}</span>
-                </span>
-              </span>
-              <span className={`shrink-0 text-sm font-bold ${WORD_STYLES[row.word]}`}>
-                {row.word}
-              </span>
-            </li>
-          ))}
-        </ul>
+          <SuggestionList
+            id="discover-hits"
+            label="Matching stocks and funds"
+            items={items}
+            active={current}
+            onPick={pick}
+            onHover={setActive}
+          />
+        </div>
       )}
     </form>
+  )
+}
+
+function KindSwitch({ etfs, onChange }: { etfs: boolean; onChange: (etfs: boolean) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Show" className="inline-flex rounded-full bg-track p-1">
+      {[
+        { label: 'Stocks', value: false },
+        { label: 'ETFs', value: true },
+      ].map((option) => (
+        <button
+          key={option.label}
+          type="button"
+          role="radio"
+          aria-checked={option.value === etfs}
+          onClick={() => onChange(option.value)}
+          className={`h-10 rounded-full px-5 font-bold ${
+            option.value === etfs ? 'bg-surface text-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function WhatChanged({ changes, rows }: { changes: ChangesOut; rows: DiscoverRow[] }) {
+  const byTicker = new Map(rows.map((row) => [row.ticker, row]))
+  const since = new Date(`${changes.since}T12:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  })
+  const none = changes.started.length === 0 && changes.stopped.length === 0
+  return (
+    <section aria-labelledby="changed" className={`${PANEL} mt-6 p-5`}>
+      <h2 id="changed" className="font-extrabold text-ink">
+        What changed since {since}
+      </h2>
+      {none ? (
+        <p className="mt-1 text-muted">
+          Nothing started or stopped getting through. Results only move when new reports come out or
+          prices swing a lot.
+        </p>
+      ) : (
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ChangeList
+            title="Now get through"
+            tone="text-pass"
+            tickers={changes.started}
+            rows={byTicker}
+          />
+          <ChangeList
+            title="No longer get through"
+            tone="text-fail"
+            tickers={changes.stopped}
+            rows={byTicker}
+          />
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ChangeList({
+  title,
+  tone,
+  tickers,
+  rows,
+}: {
+  title: string
+  tone: string
+  tickers: string[]
+  rows: Map<string, DiscoverRow>
+}) {
+  if (tickers.length === 0) return null
+  return (
+    <div>
+      <p className={`text-sm font-bold ${tone}`}>
+        {title} <span className="text-muted">{tickers.length}</span>
+      </p>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {tickers.slice(0, 12).map((ticker) => {
+          const row = rows.get(ticker)
+          return (
+            <li key={ticker}>
+              <Link
+                to={`/stock/${encodeURIComponent(ticker)}`}
+                className="flex h-10 items-center gap-2 rounded-full border border-line bg-paper pr-3 pl-1 font-bold text-ink hover:border-line3"
+              >
+                <TickerMark ticker={ticker} sector={row?.sector ?? 'Other'} size="sm" />
+                {ticker}
+              </Link>
+            </li>
+          )
+        })}
+        {tickers.length > 12 && (
+          <li className="flex h-10 items-center text-sm text-muted">
+            and {tickers.length - 12} more
+          </li>
+        )}
+      </ul>
+    </div>
   )
 }
 
@@ -364,7 +443,7 @@ function SectorSection({
         {sector}
         <span className="text-base font-bold text-muted">{rows.length}</span>
       </h2>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((row) => (
           <StockCard key={row.ticker} row={row} />
         ))}
@@ -388,7 +467,7 @@ function StockCard({ row }: { row: DiscoverRow }) {
     <li>
       <Link
         to={to}
-        className={`${PANEL} flex h-full flex-col gap-4 p-5 hover:-translate-y-px hover:border-line3 motion-safe:transition-transform`}
+        className={`${PANEL} flex h-full min-w-0 flex-col gap-4 p-5 hover:-translate-y-px hover:border-line3 motion-safe:transition-transform`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">

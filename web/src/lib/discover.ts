@@ -16,6 +16,7 @@ export interface DiscoverRow {
   isFund: boolean
   approvedFund: boolean
   checks: RatioCheckOut[]
+  marketCap: number | null
 }
 
 export interface SectorGroup {
@@ -39,6 +40,7 @@ export function discoverRows(results: ScreenResult[], name: StandardName): Disco
         isFund: false,
         approvedFund: false,
         checks: [],
+        marketCap: null,
       }
     }
     const { details } = result
@@ -52,6 +54,7 @@ export function discoverRows(results: ScreenResult[], name: StandardName): Disco
       isFund: details.is_fund,
       approvedFund: details.approved_fund,
       checks: standardFor(result, name)?.checks ?? [],
+      marketCap: details.market_cap ?? null,
     }
   })
 }
@@ -88,12 +91,15 @@ export function industryCounts(rows: DiscoverRow[]): { industry: string; count: 
 }
 
 /** The big sentence at the top, e.g. "29 of 37 well-known stocks and funds get through." */
-export function discoverHeadline(rows: DiscoverRow[]): string {
+export function discoverHeadline(
+  rows: DiscoverRow[],
+  noun = 'well-known stocks and funds',
+): string {
   const total = rows.length
   const through = rows.filter(getsThrough).length
   if (total === 0) return 'Nothing to show yet.'
-  if (through === total) return `All ${total} well-known stocks and funds get through.`
-  return `${through} of ${total} well-known stocks and funds get through.`
+  if (through === total) return `All ${total} ${noun} get through.`
+  return `${through} of ${total} ${noun} get through.`
 }
 
 /** Stocks whose ticker or name matches what's typed, ticker matches first. */

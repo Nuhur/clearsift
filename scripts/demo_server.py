@@ -13,10 +13,11 @@ from typing import Any
 import uvicorn
 
 from clearsift.api.app import HOST, PORT, WEB_DIR, create_app
+from clearsift.data.history import YearFigures
 from clearsift.data.models import CompanyFinancials
 from clearsift.data.prices import IntradayPoint, PricePoint, thin_closes
 from clearsift.data.stats import StockStats
-from clearsift.t212.models import Position
+from clearsift.t212.models import Dividend, Position
 
 # every figure here is invented. They're roughly the right size so the pages look real,
 # but none of it should be read as what these companies actually report
@@ -364,7 +365,35 @@ def fake_stats(ticker: str, **kwargs: Any) -> StockStats | None:
         target_high=round(price * rng.uniform(1.25, 1.6), 2),
         analysts=rng.randint(12, 50),
         recommendation=rng.choice(["buy", "buy", "hold", "strong_buy"]),
+        earnings_date=(date.today() + timedelta(days=rng.randint(6, 80))).isoformat(),
     )
+
+
+def fake_history(ticker: str, **kwargs: Any) -> list[YearFigures]:
+    """Make up four years of figures that end at the made-up latest ones."""
+    latest = fake_get(ticker)
+    if latest.total_revenue is None:
+        return []
+    rng = random.Random(f"{ticker}-years")
+    margin = rng.uniform(0.08, 0.35)
+    years: list[YearFigures] = []
+    revenue = latest.total_revenue
+    debt = latest.total_debt or 0.0
+    cash = latest.cash_and_short_term_investments or 0.0
+    for year in range(2025, 2021, -1):
+        years.append(
+            YearFigures(
+                year=year,
+                revenue=round(revenue),
+                net_income=round(revenue * margin * rng.uniform(0.8, 1.15)),
+                total_debt=round(debt),
+                cash=round(cash),
+            )
+        )
+        revenue /= rng.uniform(1.02, 1.2)
+        debt *= rng.uniform(0.85, 1.15)
+        cash *= rng.uniform(0.8, 1.1)
+    return years[::-1]
 
 
 class FakeClient:
@@ -372,6 +401,23 @@ class FakeClient:
 
     def positions(self) -> list[Position]:
         return list(POSITIONS)
+
+    def dividends(self) -> list[Dividend]:
+        # a few made-up payments over the last year, in the account's currency
+        today = datetime.now(UTC)
+        made_up = [("AAPL_US_EQ", 2.41), ("MSFT_US_EQ", 2.65), ("NVDA_US_EQ", 0.16)]
+        return [
+            Dividend(
+                ticker,
+                round(amount * (1 + 0.02 * quarter), 2),
+                "GBP",
+                None,
+                None,
+                today - timedelta(days=40 + 91 * quarter),
+            )
+            for ticker, amount in made_up
+            for quarter in range(4)
+        ]
 
     def close(self) -> None:
         pass
@@ -388,6 +434,7 @@ def main() -> None:
         get_key_stats=fake_stats,
         # made-up headlines about real companies would mislead, so the demo shows none
         get_headlines=lambda ticker, **kwargs: [],
+        get_years=fake_history,
         web_dir=web_dir,
         universe_path=demo_universe(),
     )

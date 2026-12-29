@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { type ApiError, type ComparisonOut, type ScreenResult, getScreen } from '../api'
 import { ApiErrorBox } from '../components/ApiView'
@@ -8,10 +8,12 @@ import { SummaryStrip } from '../components/SummaryStrip'
 import { TickerMark } from '../components/TickerMark'
 import { sectorOf } from '../lib/sectors'
 import { Switch } from '../components/Switch'
+import { StarButton } from '../components/StarButton'
 import { TickerTags } from '../components/TickerTags'
+import { saveWatchlist } from '../lib/watchlist'
+import { useWatchlist } from '../useWatchlist'
 import { isOverLimit, ratioName, valuePercent } from '../lib/ratios'
 import {
-  DEFAULT_TICKERS,
   SORTS,
   type SortBy,
   type RowWord,
@@ -53,66 +55,66 @@ const SHORT_WORDS: Record<ShortWord, string> = {
 const ROW_GRID =
   'grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 sm:grid-cols-[11rem_minmax(0,1fr)_14rem]'
 
-interface Request {
-  tickers: string[]
-  fresh: boolean
-  standard: StandardName | null
-}
-
 interface Screened {
   tickers: string[]
   results: ScreenResult[]
   // bumped on every new result, so the dots slide in for that and nothing else
   id: number
+  // which request this answers, so the page knows when it's out of date
+  key: string
 }
 
-/** Screen a list of tickers under one standard, or compare them under all three. */
-export function ScreenerPage() {
+/** The starred stocks side by side, under one standard or all three. A shared link with
+ * ?tickers= shows those instead, with a button to keep them. */
+export function WatchlistPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  usePageTitle('Screener')
+  usePageTitle('Watchlist')
   const [sortBy, setSortBy] = useState<SortBy>('Added')
   const url = parseScreenerUrl(params)
-
-  const [tags, setTags] = useState<string[]>(() => url.tickers ?? DEFAULT_TICKERS)
-  const [fresh, setFresh] = useState(false)
-  // a shared link with tickers in it screens straight away
-  const [request, setRequest] = useState<Request | null>(() =>
-    url.tickers === null ? null : { tickers: url.tickers, fresh: false, standard: url.standard },
-  )
+  const watchlist = useWatchlist()
+  // a link with tickers in it is a one-off comparison, not the saved list
+  const shared = url.tickers
+  const tickers = shared ?? watchlist
+  // bumped by "Get fresh figures", so the next screen skips the cache
+  const [freshRun, setFreshRun] = useState(0)
   const [screened, setScreened] = useState<Screened | null>(null)
-  const [error, setError] = useState<ApiError | null>(null)
+  const [error, setError] = useState<{ key: string; error: ApiError } | null>(null)
+  const key = tickers.join(',')
+  const requestKey = `${key}|${url.standard ?? ''}|${freshRun}`
 
+  // screen again whenever the list, the standard or the fresh button changes
   useEffect(() => {
-    if (request === null) return
+    // an empty list just shows the empty state, there's nothing to ask for
+    if (key === '') return
     const controller = new AbortController()
+    const asked = key.split(',')
     // the page always asks for every standard, so switching later needs no new request
     getScreen(
-      request.tickers,
-      { compare: true, refresh: request.fresh, standard: request.standard ?? undefined },
+      asked,
+      { compare: true, refresh: freshRun > 0, standard: url.standard ?? undefined },
       controller.signal,
     ).then(
       (data) => {
         if (controller.signal.aborted) return
         setScreened((last) => ({
-          tickers: request.tickers,
+          tickers: asked,
           results: data.results,
           id: (last?.id ?? 0) + 1,
+          key: requestKey,
         }))
         setError(null)
-        setRequest(null)
       },
       (failure: unknown) => {
-        if (controller.signal.aborted) return
-        setError(asApiError(failure))
-        setRequest(null)
+        if (!controller.signal.aborted) setError({ key: requestKey, error: asApiError(failure) })
       },
     )
-    // pressing Screen again, or leaving the page, drops the old request
+    // a new list, or leaving the page, drops the old request
     return () => controller.abort()
-  }, [request])
+  }, [key, url.standard, freshRun, requestKey])
 
-  const loading = request !== null
+  const failed = error !== null && error.key === requestKey ? error.error : null
+  const loading = key !== '' && failed === null && screened?.key !== requestKey
   const phase = useSlideIn(screened?.id ?? 0)
   // with nothing in the URL the API used the config's standard, so show that one
   const shown: StandardName | null = url.standard ?? (screened ? configStandard(screened) : null)
@@ -124,19 +126,24 @@ export function ScreenerPage() {
     navigate({ search: search ? `?${search}` : '' }, { replace: true })
   }
 
-  const screen = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (loading || tags.length === 0) return
-    setRequest({ tickers: tags, fresh, standard: url.standard })
-    setUrl({ tickers: tags })
+  const change = (next: string[]) => {
+    if (shared !== null) setUrl({ tickers: next.length > 0 ? next : null })
+    else saveWatchlist(next)
   }
 
+  const empty = tickers.length === 0
   return (
     <>
-      <Heading loading={loading} screened={screened} standard={viewing} compare={url.compare} />
+      <Heading
+        loading={loading && screened === null}
+        screened={empty ? null : screened}
+        standard={viewing}
+        compare={url.compare}
+        shared={shared !== null}
+      />
 
-      <form onSubmit={screen} className={`${PANEL} mt-10 p-4 sm:p-5`} aria-label="Screen stocks">
-        <TickerTags tickers={tags} onChange={setTags} />
+      <div className={`${PANEL} mt-10 p-4 sm:p-5`} role="group" aria-label="Stocks on the list">
+        <TickerTags tickers={tickers} onChange={change} />
         <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
           <Switch
             label="Compare standards"
@@ -144,32 +151,48 @@ export function ScreenerPage() {
             onChange={(compare) => setUrl({ compare })}
           />
           {/* the website has no server to fetch fresh figures with */}
-          {!IS_STATIC && <Switch label="Fresh data" checked={fresh} onChange={setFresh} />}
-          <button
-            type="submit"
-            disabled={loading || tags.length === 0}
-            className="min-h-11 rounded-full bg-action px-7 font-bold text-white hover:brightness-110 disabled:opacity-60 sm:ml-auto"
-          >
-            {loading ? 'Screening' : 'Screen'}
-          </button>
+          {!IS_STATIC && !empty && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => setFreshRun((n) => n + 1)}
+              className="min-h-11 font-bold text-lapis underline underline-offset-4 disabled:opacity-60"
+            >
+              Get fresh figures
+            </button>
+          )}
+          {shared !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                saveWatchlist([...watchlist, ...shared])
+                setUrl({ tickers: null })
+              }}
+              className="min-h-11 rounded-full bg-action px-6 font-bold text-white hover:brightness-110 sm:ml-auto"
+            >
+              Add these to my watchlist
+            </button>
+          )}
         </div>
-        {request?.fresh && (
+        {loading && freshRun > 0 && (
           <p role="status" className="mt-3 text-sm text-muted">
             Getting fresh figures from Yahoo Finance
           </p>
         )}
-      </form>
+      </div>
 
       <div className="mt-6">
-        {error !== null && !loading && <ApiErrorBox error={error} />}
-        {request !== null && <LoadingRows tickers={request.tickers} />}
-        {!loading && error === null && screened !== null && (
+        {failed !== null && <ApiErrorBox error={failed} />}
+        {loading && screened === null && <LoadingRows tickers={tickers} />}
+        {failed === null && screened !== null && !empty && (
           <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-muted">
-                {sameTickers(tags, screened.tickers)
-                  ? `${screened.results.length} ${screened.results.length === 1 ? 'stock' : 'stocks'}, tap one for the full screen`
-                  : 'Tickers changed. Press Screen to update.'}
+              <p className="text-sm text-muted" role="status">
+                {loading
+                  ? 'Updating'
+                  : sameTickers(tickers, screened.tickers)
+                    ? `${screened.results.length} ${screened.results.length === 1 ? 'stock' : 'stocks'}, tap one for the full screen`
+                    : 'Updating'}
               </p>
               <SortSwitch value={sortBy} onChange={setSortBy} />
             </div>
@@ -181,8 +204,27 @@ export function ScreenerPage() {
             />
           </>
         )}
+        {empty && <Empty />}
       </div>
     </>
+  )
+}
+
+function Empty() {
+  return (
+    <div className={`${PANEL} p-6 text-center sm:p-10`}>
+      <p className="text-lg font-bold text-ink">Nothing on your watchlist yet</p>
+      <p className="mx-auto mt-2 max-w-md text-muted">
+        Tap the star on any stock to keep it here, or type tickers in the box above. They're saved
+        in this browser only.
+      </p>
+      <Link
+        to="/"
+        className="mt-5 inline-flex min-h-11 items-center rounded-full bg-action px-6 font-bold text-white hover:brightness-110"
+      >
+        Find stocks on Discover
+      </Link>
+    </div>
   )
 }
 
@@ -191,11 +233,13 @@ function Heading({
   screened,
   standard,
   compare,
+  shared,
 }: {
   loading: boolean
   screened: Screened | null
   standard: StandardName
   compare: boolean
+  shared: boolean
 }) {
   if (loading) {
     return (
@@ -213,10 +257,10 @@ function Heading({
   if (screened === null) {
     return (
       <div>
-        <h1 className={HEADLINE}>Screen any stock.</h1>
+        <h1 className={HEADLINE}>{shared ? 'Compare stocks.' : 'Your watchlist.'}</h1>
         <p className="mt-4 text-lg text-muted">
-          Add tickers below and press Screen. Each one is checked against what the business does and
-          its debt, cash and interest income.
+          Stocks side by side, each checked against what the business does and its debt, cash and
+          interest income. Switch on Compare standards to see all three at once.
         </p>
       </div>
     )
@@ -314,9 +358,12 @@ function Row({
             <Middle result={result} standard={standard} compare={compare} phase={phase} />
           )}
         </div>
-        <div className="text-right sm:text-left">
-          <p className={`font-bold ${ROW_WORDS[word]}`}>{word}</p>
-          <p className="text-sm text-muted">{reason}</p>
+        <div className="flex items-start justify-end gap-2 text-right sm:justify-between sm:text-left">
+          <div className="min-w-0">
+            <p className={`font-bold ${ROW_WORDS[word]}`}>{word}</p>
+            <p className="text-sm text-muted">{reason}</p>
+          </div>
+          <StarButton ticker={result.ticker} />
         </div>
       </Link>
     </li>

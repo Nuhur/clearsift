@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import re
 import threading
@@ -23,19 +24,26 @@ from clearsift.api.schemas import (
     PortfolioOut,
     ScreenOut,
     ScreenResult,
+    SetupOut,
     StockDetailOut,
+    T212KeyIn,
     TickerError,
+    changes_out,
     comparison_out,
+    history_out,
     holding_out,
     intraday_out,
     news_out,
     prices_out,
+    purification_due_out,
     stats_out,
     verdict_out,
 )
 from clearsift.cards import load_screening_config, parse_tickers
 from clearsift.config import ConfigError, Methodology, ScreeningConfig
 from clearsift.data.cache import get_financials
+from clearsift.data.changes import DEFAULT_CHANGES_PATH, record_and_compare
+from clearsift.data.history import YearFigures, get_history
 from clearsift.data.models import CompanyFinancials
 from clearsift.data.news import NewsItem, get_news
 from clearsift.data.prices import IntradayPoint, PricePoint, get_closes, get_intraday
@@ -44,12 +52,16 @@ from clearsift.discover import WORKERS as DISCOVER_WORKERS
 from clearsift.discover import Discoverer, load_universe
 from clearsift.portfolio import (
     PositionSource,
+    PurificationDue,
+    fetch_dividends,
     fetch_positions,
     portfolio_summary,
+    purification_due,
     review_lines,
     screen_holdings,
 )
 from clearsift.screening.screen import compare_stock, screen_stock
+from clearsift.t212 import setup as t212_setup
 from clearsift.t212.client import T212Client, T212ConfigError, T212Error
 
 logger = logging.getLogger(__name__)
@@ -69,6 +81,10 @@ HOST = "127.0.0.1"
 PORT = 8000
 # where the React app runs in development, nothing else gets to call the API
 ALLOWED_ORIGINS = ("http://localhost:5173",)
+# the only addresses the key form may be sent from, so another site can't save a key
+SETUP_HOSTS = frozenset({f"127.0.0.1:{PORT}", f"localhost:{PORT}", "localhost:5173"})
+# a header other sites can't add without the browser asking first, and the answer is no
+SETUP_HEADER = "X-Clearsift-Setup"
 # where `npm run build` puts the web app, relative to the repo
 WEB_DIR = Path("web/dist")
 BUILD_HINT = "Build the web app first: cd web && npm install && npm run build"
@@ -105,10 +121,15 @@ def create_app(
     get_day: Callable[..., list[IntradayPoint]] = get_intraday,
     get_key_stats: Callable[..., StockStats | None] = get_stats,
     get_headlines: Callable[..., list[NewsItem]] = get_news,
+    get_years: Callable[..., list[YearFigures]] = get_history,
     web_dir: str | Path | None = None,
     universe_path: str | Path = "universe.yaml",
     discover_in_background: bool = True,
     discover_workers: int = DISCOVER_WORKERS,
+    changes_path: Path | None = None,
+    allow_setup: bool = False,
+    env_path: Path = t212_setup.ENV_PATH,
+    check_key: Callable[[str, str, str], None] = t212_setup.check_credentials,
 ) -> FastAPI:
     """Build the clearsift API, with the data sources passed in so tests can fake them."""
     app = FastAPI(
@@ -118,7 +139,8 @@ def create_app(
         redoc_url=None,
         swagger_ui_oauth2_redirect_url=None,
     )
-    # nothing here changes anything, so the browser only ever needs GET
+    # other sites only ever get to read, and saving a key never goes through CORS:
+    # the web app sends it from its own address, or through Vite's proxy in development
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(ALLOWED_ORIGINS),
@@ -151,12 +173,47 @@ def create_app(
                 results.append(TickerError(ticker=ticker, message=outcome))
             else:
                 results.append(comparison_out(outcome, chosen))
+        changes = None
+        if snap.state == "done" and changes_path is not None:
+            statuses = {r.ticker: r.passes for r in results if isinstance(r, ComparisonOut)}
+            try:
+                changes = record_and_compare(
+                    chosen.lower(), dt.date.today(), statuses, changes_path
+                )
+            except Exception:
+                # what changed is an extra, so it never stops the list from loading
+                logger.exception("couldn't work out what changed")
         return DiscoverOut(
             state="done" if snap.state == "done" else "running",
             done=snap.done,
             total=snap.total,
             results=results,
+            changes=changes_out(changes),
         )
+
+    def setup_out() -> SetupOut:
+        connected, env = t212_setup.is_connected(load_env_file=allow_setup)
+        return SetupOut(
+            connected=connected,
+            env="live" if env == "live" else "demo" if env == "demo" else None,
+            can_change=allow_setup,
+        )
+
+    def guard_setup(request: Request) -> None:
+        # saving a key only works from this app on this machine, never from another site
+        host = request.headers.get("host", "")
+        origin = request.headers.get("origin")
+        allowed = {f"http://{h}" for h in SETUP_HOSTS}
+        if (
+            host not in SETUP_HOSTS
+            or (origin is not None and origin not in allowed)
+            or request.headers.get(SETUP_HEADER) != "1"
+        ):
+            raise HTTPException(403, "the key can only be changed from Clearsift on this computer")
+
+    @app.get("/api/setup")
+    def setup() -> SetupOut:
+        return setup_out()
 
     @app.get("/api/health")
     def health() -> HealthOut:
@@ -231,6 +288,13 @@ def create_app(
         except Exception:
             logger.exception("couldn't load news for %s", cleaned)
             headlines = []
+        years: list[YearFigures] = []
+        # funds don't have an income statement, so don't ask
+        if not verdict.details.is_fund:
+            try:
+                years = get_years(cleaned, refresh=refresh)
+            except Exception:
+                logger.exception("couldn't load the yearly figures for %s", cleaned)
         return StockDetailOut(
             ticker=cleaned,
             verdict=verdict,
@@ -238,6 +302,7 @@ def create_app(
             intraday=intraday_out(day),
             stats=stats_out(key_stats),
             news=news_out(headlines),
+            history=history_out(years),
         )
 
     @app.get("/api/portfolio")
@@ -257,16 +322,56 @@ def create_app(
             holdings = screen_holdings(positions, config, compare, getter(refresh))
         except ValueError as exc:
             raise HTTPException(500, f"screening error: {exc}") from exc
+        due: PurificationDue | None = None
+        # amounts only go out when asked for, same as the holdings' values
+        if show_values:
+            try:
+                paid = fetch_dividends(make_client)  # type: ignore[arg-type]
+                since = dt.datetime.now(dt.UTC) - dt.timedelta(days=365)
+                due = purification_due(holdings, paid, since)
+            except Exception:
+                # the holdings still show without it, the details go in the log
+                logger.exception("couldn't read the dividend history")
         return PortfolioOut(
             holdings=[holding_out(h, compare, show_values) for h in holdings],
             summary=portfolio_summary(holdings),
             review=review_lines(holdings),
+            purification=purification_due_out(due),
         )
+
+    # the only routes that change anything, and only in the app you run yourself
+    if allow_setup:
+        _add_setup_routes(app, guard_setup, setup_out, env_path, check_key)
 
     if web_dir is not None and (Path(web_dir) / "index.html").is_file():
         _add_web_app(app, Path(web_dir))
 
     return app
+
+
+def _add_setup_routes(
+    app: FastAPI,
+    guard_setup: Callable[[Request], None],
+    setup_out: Callable[[], SetupOut],
+    env_path: Path,
+    check_key: Callable[[str, str, str], None],
+) -> None:
+    @app.post("/api/setup/t212")
+    def save_key(body: T212KeyIn, request: Request) -> SetupOut:
+        guard_setup(request)
+        key, secret = body.key.strip(), body.secret.strip()
+        try:
+            check_key(key, secret, body.env)
+        except t212_setup.SetupError as exc:
+            raise HTTPException(422, str(exc)) from None
+        t212_setup.save_credentials(key, secret, body.env, env_path)
+        return setup_out()
+
+    @app.delete("/api/setup/t212")
+    def remove_key(request: Request) -> SetupOut:
+        guard_setup(request)
+        t212_setup.remove_credentials(env_path)
+        return setup_out()
 
 
 def _add_web_app(app: FastAPI, web_dir: Path) -> None:
@@ -302,7 +407,14 @@ def serve(
     elif open_browser:
         # give uvicorn a moment to start listening before the browser asks for the page
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
-    app = create_app(config_path, get=get, make_client=make_client, web_dir=web_dir)
+    app = create_app(
+        config_path,
+        get=get,
+        make_client=make_client,
+        web_dir=web_dir,
+        changes_path=DEFAULT_CHANGES_PATH,
+        allow_setup=True,
+    )
     run(app, host=HOST, port=PORT)
 
 

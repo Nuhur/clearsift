@@ -31,20 +31,21 @@ Clearsift checks a stock's line of business and its balance sheet against Sharia
 
 ## What it does
 
-- **Discover:** about 700 well-known stocks and Sharia-certified funds, grouped by sector and industry, showing only the ones that get through. Search any of them by name or ticker, halal or not, to see exactly why.
-- **Stock page:** a plain-English verdict, each rule drawn as a gate with its limit as a wall, a price chart from today's 5-minute moves out to its whole history, the purification figure, and how it does under the other two standards.
+- **Discover:** about 700 well-known stocks and Sharia-certified funds, grouped by sector and industry, showing only the ones that get through. A Stocks and ETFs switch, approved halal funds first. Search any of them by name or ticker, halal or not, to see exactly why, and see what started or stopped getting through since the day before.
+- **Stock page:** a plain-English verdict and four tiles at the top, then tabs. Overview has a price chart from today's 5-minute moves out to its whole history and five key figures. Financials charts sales, profit, debt and cash over the last few years. Halal details draws each rule as a gate with its limit as a wall, with the purification figure, the other two standards and links to the company's own reports. A stock that fails suggests similar ones that pass, and the next results date can go straight into your calendar.
 - **Key stats and fair value:** P/E, forward P/E, PEG, price to book and sales, margins, growth, dividend yield and beta, each with a line on what it means. Next to them, the analysts' average price target and range, the Graham number, and where the price sits in its 52-week range. These are estimates to inform a decision, not advice.
 - **Before you buy:** a quick read of the signs worth checking, for two lengths of hold. *About a year* looks at price for the growth (PEG), the analysts' target, profitability, growth, debt, the 12-month trend and the analysts' view. *Weeks to months* looks at the 50 and 200-day averages, RSI, MACD, recent moves, volatility and distance from the 52-week high. Each one is a good sign, neutral or a warning sign, with the reason, and the summary counts them up. It's a summary of the numbers, not a recommendation.
 - **In the news:** the latest headlines for each stock from Yahoo Finance, each linking to the original story. They're shown next to the signals rather than scored, because judging a headline needs a person.
-- **Screener:** up to 20 tickers side by side, with a bar for every ratio. Sort them, compare all three standards at once, and share the link.
-- **Portfolio:** reads your Trading 212 holdings with a read-only key, screens each one and lists what needs a look. Amounts stay hidden until you switch them on.
+- **Watchlist:** star any stock and it's kept here, side by side with a bar for every ratio. Sort them, compare all three standards at once, and share the link.
+- **Portfolio:** paste a read-only Trading 212 key into the page and it reads your holdings, screens each one and lists what needs a look. With amounts switched on, it adds up how much of the last year's dividends to give to charity. Amounts stay hidden until you switch them on.
+- **How screening works:** a page that explains the rules, the limits and what check by hand means.
 - **Command line:** everything above, as `clearsift screen` and `clearsift portfolio`, with exit codes for scripts.
 - Light and dark mode, keyboard search (Ctrl K or /), and it works on a phone.
 - Real company logos, loaded from free public logo services, with the ticker's letters on its sector colour when a logo can't be found.
 
-| Discover | Screener |
+| Discover | Watchlist |
 |---|---|
-| ![Discover page](docs/screenshots/discover.png) | ![Screener page](docs/screenshots/screener.png) |
+| ![Discover page](docs/screenshots/discover.png) | ![Watchlist page](docs/screenshots/watchlist.png) |
 | **Portfolio (dark mode)** | **Stock page on a phone** |
 | ![Portfolio page](docs/screenshots/portfolio.png) | ![Stock page on a phone](docs/screenshots/stock-phone.png) |
 
@@ -55,7 +56,7 @@ The screenshots use made-up figures from the demo server, not real data or a rea
 | Part | What it uses | Notes |
 |---|---|---|
 | Screening engine | Python 3.12, yfinance, SQLite | Fail-closed rules, limits read from `config.yaml`, exact decimal maths for purification |
-| API | FastAPI, Pydantic | GET only, bound to 127.0.0.1, also serves the built web app |
+| API | FastAPI, Pydantic | Read-only apart from saving the Trading 212 key, bound to 127.0.0.1, also serves the built web app |
 | Web app | React 19, TypeScript, Tailwind CSS 4, Vite | Design tokens for light and dark, TradingView Lightweight Charts |
 | Trading 212 | httpx | Read-only key, no code that can place orders |
 | Quality | pytest, Vitest, ruff, mypy, ESLint | About 900 tests, all run in GitHub Actions on every push |
@@ -66,7 +67,7 @@ Some decisions worth knowing about:
 - **Fail closed.** Missing, stale or odd data means a stock is excluded, never waved through.
 - **Rounding up.** Purification percentages and amounts always round up, using decimals rather than floats, so you never give less than you should. The Python and TypeScript sides use the same method and are tested against the same cases.
 - **Nothing hard-coded.** Every limit, excluded sector and approved fund lives in `config.yaml`.
-- **One answer, not three.** Every page goes by one standard, AAOIFI by default, so nobody has to pick a rulebook they aren't qualified to judge. FTSE and MSCI results are shown as a note on each stock page and in the screener's compare view. Anyone whose scholar follows a different standard changes `methodology` in `config.yaml` once.
+- **One answer, not three.** Every page goes by one standard, AAOIFI by default, so nobody has to pick a rulebook they aren't qualified to judge. FTSE and MSCI results are shown as a note on each stock page and in the watchlist's compare view. Anyone whose scholar follows a different standard changes `methodology` in `config.yaml` once.
 - **Private by default.** Money amounts are hidden unless you switch them on, and the API refuses anything but GET from this machine.
 
 ## Quick start (Windows)
@@ -86,7 +87,7 @@ clearsift serve --open
 
 That opens the app at http://127.0.0.1:8000. It only listens on your own machine. After the first build, `clearsift serve --open` is all you need.
 
-To see your Trading 212 holdings, copy `.env.example` to `.env` and add your own read-only API key (see [Trading 212](#trading-212)). Never commit `.env`. Everything else works without a key.
+To see your Trading 212 holdings, open the Portfolio page and paste in a read-only API key and secret. Clearsift checks them with Trading 212, then saves them to `.env` on your computer (or copy `.env.example` to `.env` and fill it in yourself, see [Trading 212](#trading-212)). Never commit `.env`. Everything else works without a key.
 
 Want to look around without any setup or internet? `python scripts/demo_server.py` runs the whole app on made-up data.
 
@@ -188,7 +189,9 @@ Live and demo accounts use separate keys, so make one in whichever account you w
 
 ### Setting up .env
 
-Copy `.env.example` to `.env` and fill in:
+The easiest way is the Portfolio page: run `clearsift serve`, pick real money or practice, paste the key and secret, and press Check and connect. It only saves them once Trading 212 accepts them, and only from the app on your own computer, never from another site. Disconnect on the same page blanks them out again.
+
+Or copy `.env.example` to `.env` and fill in:
 
 - `T212_API_KEY`: your API key
 - `T212_API_SECRET`: your API secret
@@ -350,14 +353,14 @@ GitHub Actions runs all of these on every push.
 
 ```
 src/clearsift/
-  api/          FastAPI app, GET only, serves the built web app too
+  api/          FastAPI app, read-only apart from the key form, serves the built web app too
   data/         Yahoo Finance fetching and the SQLite caches
   screening/    business activity, ratio checks, purification
   t212/         read-only Trading 212 client and ticker conversion
   cli.py        clearsift screen, portfolio and serve
   discover.py   background screening for the Discover page
 web/src/
-  pages/        Discover, Portfolio, Screener, Stock
+  pages/        Discover, Watchlist, Portfolio, Stock, How it works
   components/   the sieve, ratio bars, price chart, command palette
   lib/          wording and maths, all with tests
 scripts/demo_server.py   the app on made-up data

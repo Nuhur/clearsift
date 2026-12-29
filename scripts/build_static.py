@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,8 @@ from fastapi.testclient import TestClient
 
 from clearsift.api.app import create_app
 from clearsift.data.cache import get_financials
+from clearsift.data.changes import diff_statuses
+from clearsift.data.history import get_history
 from clearsift.data.news import get_news
 from clearsift.data.prices import get_closes, get_intraday
 from clearsift.data.stats import get_stats
@@ -46,6 +48,7 @@ class Previous:
     def __init__(self, base_url: str | None) -> None:
         self.base_url = base_url.rstrip("/") + "/" if base_url else None
         self._lists: dict[str, dict[str, Any]] = {}
+        self._bodies: dict[str, dict[str, Any]] = {}
 
     def _get(self, name: str) -> Any:
         if self.base_url is None:
@@ -61,12 +64,44 @@ class Previous:
         body = self._get(f"stocks/{urllib.request.quote(ticker)}.json")
         return body if isinstance(body, dict) else None
 
+    def _list(self, standard: str) -> dict[str, Any]:
+        if standard not in self._bodies:
+            body = self._get(f"discover-{standard}.json")
+            self._bodies[standard] = body if isinstance(body, dict) else {}
+        return self._bodies[standard]
+
     def entry(self, standard: str, ticker: str) -> dict[str, Any] | None:
         if standard not in self._lists:
-            body = self._get(f"discover-{standard}.json")
-            results = body.get("results", []) if isinstance(body, dict) else []
+            results = self._list(standard).get("results", [])
             self._lists[standard] = {r.get("ticker"): r for r in results if isinstance(r, dict)}
         return self._lists[standard].get(ticker)
+
+    def built_on(self) -> date | None:
+        body = self._get("meta.json")
+        try:
+            return datetime.fromisoformat(body["built_at"]).date()
+        except (TypeError, KeyError, ValueError):
+            return None
+
+    def changes(self, standard: str, today: date, results: list[Any]) -> Any:
+        """What started or stopped getting through since the last day the site was built."""
+        built = self.built_on()
+        body = self._list(standard)
+        if built is None or not body:
+            return None
+        if built >= today:
+            # built again the same day, so keep what that build worked out
+            return body.get("changes")
+        started, stopped = diff_statuses(_statuses(body.get("results", [])), _statuses(results))
+        return {"since": built.isoformat(), "started": started, "stopped": stopped}
+
+
+def _statuses(results: list[Any]) -> dict[str, bool]:
+    return {
+        r["ticker"]: bool(r.get("passes"))
+        for r in results
+        if isinstance(r, dict) and r.get("kind") == "comparison" and not _is_gap(r)
+    }
 
 
 def _is_gap(result: dict[str, Any]) -> bool:
@@ -92,6 +127,7 @@ def build(
         get_key_stats=demo_server.fake_stats if demo else get_stats,
         # made-up headlines about real companies would mislead, so the demo has none
         get_headlines=(lambda ticker, **kwargs: []) if demo else get_news,
+        get_years=demo_server.fake_history if demo else get_history,
         universe_path=demo_server.demo_universe() if demo else universe,
         discover_in_background=False,
         discover_workers=workers,
@@ -143,6 +179,7 @@ def build(
     for standard, body in lists.items():
         body["results"] = [r for r in body["results"] if r["ticker"] not in gaps]
         body["total"] = body["done"] = len(body["results"])
+        body["changes"] = previous.changes(standard, datetime.now(UTC).date(), body["results"])
         _write(out / f"discover-{standard}.json", body)
 
     patched = 0
@@ -154,7 +191,7 @@ def build(
                 if ticker in kept:
                     # today's verdict couldn't be worked out, so yesterday's goes with its prices
                     stock["verdicts"] = older.get("verdicts") or stock["verdicts"]
-                for key in ("prices", "intraday", "stats"):
+                for key in ("prices", "intraday", "stats", "history"):
                     if not stock.get(key) and older.get(key):
                         stock[key] = older[key]
                 patched += 1
@@ -190,6 +227,7 @@ def _stock_file(
     day: list[Any] = []
     key_stats: Any = None
     headlines: list[Any] = []
+    years: list[Any] = []
     for standard in STANDARDS:
         response = client.get(f"/api/stocks/{ticker}?standard={standard}")
         if response.status_code != 200:
@@ -201,6 +239,7 @@ def _stock_file(
         day = body["intraday"] or day
         key_stats = body["stats"] or key_stats
         headlines = body["news"] or headlines
+        years = body.get("history") or years
     # empty extras usually mean Yahoo throttled us, and empty results are never cached,
     # so asking again after a pause fetches them fresh
     for wait in () if demo else RETRY_WAITS[:2]:
@@ -213,6 +252,7 @@ def _stock_file(
             prices = prices or body["prices"]
             day = day or body["intraday"]
             key_stats = key_stats or body["stats"]
+            years = years or body.get("history") or []
     return {
         "ticker": ticker,
         "verdicts": verdicts,
@@ -220,6 +260,7 @@ def _stock_file(
         "intraday": day,
         "stats": key_stats,
         "news": headlines,
+        "history": years,
     }
 
 

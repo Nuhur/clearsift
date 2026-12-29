@@ -280,4 +280,3 @@ def company_lines(verdict: StockVerdict) -> list[str]:
 
 def _indent(lines: list[str]) -> list[str]:
     return ["  " + line for line in lines]
-

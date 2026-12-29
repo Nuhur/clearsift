@@ -74,3 +74,35 @@ def test_get_stats_does_not_cache_nothing(tmp_path: Path) -> None:
 
     assert get_stats("ZZZ", db_path=db, fetch=lambda t: None, now=NOW) is None
     assert get_stats("ZZZ", db_path=db, fetch=lambda t: StockStats(beta=1.0), now=NOW).beta == 1.0
+
+
+def test_stats_from_info_keeps_the_website_country_and_next_results() -> None:
+    results = datetime(2026, 7, 28, 20, 0, tzinfo=UTC).timestamp()
+    stats = stats_from_info(
+        {
+            "website": "https://www.apple.com",
+            "country": "United States",
+            "financialCurrency": "USD",
+            "earningsTimestampStart": results,
+        },
+        today=NOW.date(),
+    )
+
+    assert stats.website == "https://www.apple.com"
+    assert stats.country == "United States"
+    assert stats.financial_currency == "USD"
+    assert stats.earnings_date == "2026-07-28"
+
+
+@pytest.mark.parametrize("website", ["javascript:alert(1)", "www.apple.com", "https://a b.com", 7])
+def test_stats_from_info_skips_odd_websites(website: Any) -> None:
+    assert stats_from_info({"website": website}).website is None
+
+
+def test_stats_from_info_skips_results_that_have_happened() -> None:
+    past = datetime(2026, 4, 30, tzinfo=UTC).timestamp()
+    far = datetime(2027, 9, 1, tzinfo=UTC).timestamp()
+
+    assert stats_from_info({"earningsTimestamp": past}, today=NOW.date()).earnings_date is None
+    assert stats_from_info({"earningsTimestamp": far}, today=NOW.date()).earnings_date is None
+    assert stats_from_info({"earningsTimestamp": True}, today=NOW.date()).earnings_date is None

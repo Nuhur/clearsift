@@ -14,16 +14,23 @@ function Tile({
   main,
   mainClass = 'text-ink',
   sub,
+  onGo,
 }: {
   to: string
   label: string
   main: string
   mainClass?: string
   sub: ReactNode
+  onGo: (id: string) => void
 }) {
   return (
     <a
       href={`#${to}`}
+      onClick={(event) => {
+        // the section can be on another tab, so let the page switch to it first
+        event.preventDefault()
+        onGo(to)
+      }}
       className="group flex min-w-0 flex-col gap-1 rounded-2xl border border-line bg-surface p-4 hover:border-line3 sm:p-5"
     >
       <span className="flex items-center justify-between gap-2 text-sm text-muted">
@@ -41,7 +48,9 @@ function Tile({
           <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
         </svg>
       </span>
-      <span className={`text-xl leading-tight font-extrabold tracking-[-0.02em] sm:text-2xl ${mainClass}`}>
+      <span
+        className={`text-xl leading-tight font-extrabold tracking-[-0.02em] sm:text-2xl ${mainClass}`}
+      >
         {main}
       </span>
       <span className="text-sm text-body">{sub}</span>
@@ -55,11 +64,13 @@ export function AtAGlance({
   standard,
   stats,
   prices,
+  onGo,
 }: {
   verdict: ComparisonOut
   standard: StandardOut
   stats: StatsOut | null
   prices: PricePointOut[]
+  onGo: (id: string) => void
 }) {
   const word = statusWord(verdict)
   const purification = purificationFor(verdict)
@@ -87,6 +98,7 @@ export function AtAGlance({
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       <Tile
+        onGo={onGo}
         to="sieve"
         label="Halal"
         main={halal.main}
@@ -94,6 +106,7 @@ export function AtAGlance({
         sub={halal.sub}
       />
       <Tile
+        onGo={onGo}
         to="price-now"
         label="Price"
         main={price === null ? 'None' : priceText(price)}
@@ -108,6 +121,7 @@ export function AtAGlance({
         }
       />
       <Tile
+        onGo={onGo}
         to="value"
         label={estimate?.name ?? 'Fair value'}
         main={estimate === undefined ? 'No estimate' : priceText(estimate.value)}
@@ -118,6 +132,7 @@ export function AtAGlance({
         }
       />
       <Tile
+        onGo={onGo}
         to="signals"
         label="Signals, about a year"
         main={signals.headline.replace(/\.$/, '')}

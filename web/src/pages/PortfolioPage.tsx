@@ -1,6 +1,15 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { type ApiError, type HoldingOut, type PortfolioOut, getPortfolio } from '../api'
+import {
+  type ApiError,
+  type HoldingOut,
+  type PortfolioOut,
+  type PurificationDueOut,
+  type SetupOut,
+  getPortfolio,
+  getSetup,
+} from '../api'
+import { ConnectT212, DisconnectButton } from '../components/ConnectT212'
 import { ApiErrorBox } from '../components/ApiView'
 import { Block, HEADLINE, PANEL, PANEL_TITLE } from '../components/Block'
 import { SummaryStrip } from '../components/SummaryStrip'
@@ -87,6 +96,15 @@ function Result({
   const weights = showAmounts ? holdingWeights(portfolio.holdings) : null
   const purify = purificationLines(portfolio.holdings)
   const hasFunds = views.some((v) => v.kind === 'Fund')
+  const [setup, setSetup] = useState<SetupOut | null>(null)
+  useEffect(() => {
+    if (IS_STATIC) return
+    const controller = new AbortController()
+    getSetup(controller.signal).then(setSetup, () => {
+      // not knowing which account it is just leaves the label off
+    })
+    return () => controller.abort()
+  }, [])
 
   return (
     <>
@@ -96,8 +114,13 @@ function Result({
           <p className="mt-4 text-lg text-muted">
             {IS_STATIC
               ? 'A made-up sample account. Run Clearsift yourself to read your own Trading 212 holdings.'
-              : `Read from your Trading 212 account at ${TIME.format(readAt)}. Clearsift can read it but never trade.`}
+              : `Read from your ${setup?.env === 'demo' ? 'Trading 212 practice' : 'Trading 212'} account at ${TIME.format(readAt)}. Clearsift can read it but never trade.`}
           </p>
+          {setup?.can_change && setup.connected && (
+            <div className="mt-2">
+              <DisconnectButton onDone={onCheckAgain} />
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-3">
           <div className="rounded-full border border-line bg-surface px-4">
@@ -208,6 +231,9 @@ function Result({
                 <p className="mt-2">No stock you hold has a purification figure to show.</p>
               )
             )}
+            {purify.length > 0 && (
+              <DueTotal due={portfolio.purification ?? null} showAmounts={showAmounts} />
+            )}
             {hasFunds && (
               <p className="mt-3 text-sm text-muted">
                 Funds usually purify their own income. Check each fund's annual report to be sure.
@@ -216,7 +242,85 @@ function Result({
           </section>
         </div>
       </div>
+
+      {IS_STATIC && (
+        <section aria-labelledby="own" className="mt-14">
+          <h2 id="own" className="text-2xl font-extrabold tracking-[-0.02em] text-ink">
+            Check your own Trading 212 account
+          </h2>
+          <p className="mt-2 max-w-2xl text-muted">
+            It takes a read-only key from Trading 212, which can see your holdings but can't trade
+            or move money.
+          </p>
+          <div className="mt-6">
+            <ConnectT212 onConnected={onCheckAgain} />
+          </div>
+        </section>
+      )}
     </>
+  )
+}
+
+function DueTotal({ due, showAmounts }: { due: PurificationDueOut | null; showAmounts: boolean }) {
+  if (!showAmounts) {
+    return (
+      <p className="mt-4 border-t border-line2 pt-4 text-sm text-muted">
+        Turn on Show amounts to add up what to give from the dividends you've had in the last year.
+      </p>
+    )
+  }
+  if (due === null) {
+    return (
+      <p className="mt-4 border-t border-line2 pt-4 text-sm text-muted">
+        Trading 212 didn't send the dividend history, so there's no total. Check the key can read
+        History.
+      </p>
+    )
+  }
+  const since = new Date(`${due.since}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+  return (
+    <div className="mt-4 border-t border-line2 pt-4">
+      {due.lines.length === 0 ? (
+        <p>No dividends from these since {since}, so nothing to give yet.</p>
+      ) : (
+        <>
+          <p className="text-sm text-muted">From dividends paid since {since}</p>
+          {due.total !== null ? (
+            <p className="mt-1 text-3xl font-extrabold tracking-[-0.02em] text-ink">
+              Give {moneyText(due.total, due.currency ?? '')}
+            </p>
+          ) : (
+            <p className="mt-1 font-bold text-ink">
+              They came in more than one currency, so here they are one by one.
+            </p>
+          )}
+          <ul className="mt-3 space-y-1 text-sm">
+            {due.lines.map((line) => (
+              <li key={line.ticker} className="flex justify-between gap-4">
+                <span>
+                  {line.ticker.replace(/_.*$/, '')}, from{' '}
+                  {moneyText(line.received, due.currency ?? '')}
+                </span>
+                <span className="font-bold text-ink">
+                  {moneyText(line.give, due.currency ?? '')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {due.left_out > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          {due.left_out} {due.left_out === 1 ? 'payment is' : 'payments are'} from stocks you no
+          longer hold, so work those out by hand.
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -313,7 +417,19 @@ function Loading() {
 }
 
 function Failed({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
-  if (isMissingKey(error.message)) return <SetUp onRetry={onRetry} />
+  const refused = /rejected the API key|isn't allowed to read/.test(error.message)
+  if (isMissingKey(error.message) || (refused && !IS_STATIC)) {
+    return (
+      <SetUp
+        onConnected={onRetry}
+        problem={
+          refused
+            ? 'Trading 212 stopped accepting the saved key. Make a new one and paste it in.'
+            : undefined
+        }
+      />
+    )
+  }
   return (
     <>
       <h1 className={HEADLINE}>Your portfolio</h1>
@@ -324,40 +440,22 @@ function Failed({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   )
 }
 
-function SetUp({ onRetry }: { onRetry: () => void }) {
+function SetUp({ onConnected, problem }: { onConnected: () => void; problem?: string }) {
   return (
     <>
       <h1 className={HEADLINE}>Connect Trading 212.</h1>
       <p className="mt-4 max-w-2xl text-lg text-muted">
-        Clearsift needs a read-only API key to see what you hold. It can never place orders.
+        Clearsift needs a read-only API key to see what you hold. It takes about two minutes, and it
+        can never place orders or move money.
       </p>
-      <ol className={`${PANEL} mt-10 max-w-2xl divide-y divide-line2`}>
-        {[
-          'In Trading 212, open Settings, then API, and create a new key.',
-          'Leave the order and pie permissions unticked, so the key can only read.',
-          'Copy .env.example to .env, paste in the key and secret, and set T212_ENV to live for a real account.',
-          'Restart clearsift serve, then press Check again.',
-        ].map((step, index) => (
-          <li key={step} className="flex gap-4 p-5">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-track text-sm font-extrabold text-ink">
-              {index + 1}
-            </span>
-            <span>{step}</span>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <button
-          type="button"
-          onClick={onRetry}
-          className="min-h-11 rounded-full bg-action px-5 font-bold text-white hover:brightness-110"
-        >
-          Check again
-        </button>
-        <Link to="/screener" className="font-bold text-lapis underline-offset-4 hover:underline">
-          Or screen any stock without an account
-        </Link>
+      <div className="mt-10">
+        <ConnectT212 onConnected={onConnected} problem={problem} />
       </div>
+      <p className="mt-6">
+        <Link to="/" className="font-bold text-lapis underline-offset-4 hover:underline">
+          Or check any stock without an account
+        </Link>
+      </p>
     </>
   )
 }

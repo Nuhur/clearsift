@@ -18,8 +18,8 @@ export function NotFoundPage() {
         >
           Discover halal stocks
         </Link>
-        <Link to="/screener" className="font-bold text-lapis underline-offset-4 hover:underline">
-          Screen a stock
+        <Link to="/watchlist" className="font-bold text-lapis underline-offset-4 hover:underline">
+          Your watchlist
         </Link>
       </div>
     </div>
